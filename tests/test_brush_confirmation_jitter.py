@@ -37,6 +37,9 @@ class ConfirmationJitterTests(unittest.TestCase):
         self.board = Rect(0, 0, 60, 60)
         self.geometry = (1, 0, 0, 1922, 1030)
         self.snapshot = _snapshot([_blank_tile(i) for i in range(36)])
+        icon = self.snapshot.current.icon_rect
+        self.frame[icon.y:icon.bottom, icon.x:icon.right] = np.random.default_rng(42).integers(
+            30, 230, (icon.h, icon.w, 3), dtype=np.uint8)
 
     def feed_cards(self, scale=1):
         keys = []
@@ -132,14 +135,47 @@ class ConfirmationJitterTests(unittest.TestCase):
                 elif condition == 'tooltip':
                     kwargs['snapshot'] = replace(self.snapshot, current_anchor=(0, 0),
                                                   current=replace(self.snapshot.current, level=3))
+                    kwargs['frame'] = self.other_icon_frame()
                 elif condition == 'cards_visible':
                     kwargs['snapshot'] = replace(self.snapshot, brush=_brush(stage2_options=('x',)))
                 elif condition == 'different_paint':
                     kwargs['snapshot'] = replace(self.snapshot, current=replace(self.snapshot.current, category='monster'))
+                    kwargs['frame'] = self.other_icon_frame()
                 start = 20 if condition == 'stale' else 11.6
                 self.read_paint(start, **kwargs)
                 self.read_paint(start+.3, **kwargs)
                 self.assertNotEqual(self.store.records()[key]['status'], 'confirmed')
+
+    def other_icon_frame(self):
+        frame = self.frame.copy()
+        icon = self.snapshot.current.icon_rect
+        frame[icon.y:icon.bottom, icon.x:icon.right] = np.random.default_rng(7).integers(
+            30, 230, (icon.h, icon.w, 3), dtype=np.uint8)
+        return frame
+
+    def test_same_icon_survives_category_and_other_reader_errors(self):
+        key = self.feed_cards()[0]
+        self.baseline(category='gameplay', subtype='狩猎之神')
+        self.close_cards()
+        misread = replace(self.snapshot, reliable=False, reasons=('current_category_unknown',),
+                          current_anchor=(2, 4), current=replace(self.snapshot.current,
+                          category='monster', subtype=None, direction='unknown', target_object='unknown'))
+        self.read_paint(11.6, snapshot=misread)
+        self.read_paint(11.9, snapshot=misread)
+        record = self.store.records()[key]
+        self.assertEqual(record['brush_effect_id'], 3010)
+        self.assertTrue(record['transition_evidence']['paint_icon_matches'])
+
+    def test_blank_icon_cannot_prove_paint_identity(self):
+        key = self.feed_cards()[0]
+        self.frame[:] = 90
+        self.baseline()
+        self.close_cards()
+        self.read_paint(11.6)
+        self.read_paint(11.9)
+        record = self.store.records()[key]
+        self.assertIsNone(record['selected'])
+        self.assertEqual(record['confirmation_checks']['paint_text']['reason'], 'paint_icon_changed_or_unread')
 
     def test_marker_on_matching_current_paint_does_not_block_confirmation(self):
         key = self.feed_cards()[0]

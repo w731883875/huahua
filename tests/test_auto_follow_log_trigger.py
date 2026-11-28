@@ -139,6 +139,19 @@ def _app(
 
 
 class ConsumeEventTests(unittest.TestCase):
+    def test_brush_game_event_reaches_choice_recorder_but_run_boundary_clears_it(self) -> None:
+        received, cleared = [], []
+        event = _event("brush_click")
+        stub = _app(watcher=_FakeWatcher([event]), pump=_FakePump())
+        stub.brush_evidence = SimpleNamespace(game_events=lambda events: received.extend(events),
+                                             context=lambda *args: cleared.append(args))
+        HuahuaApp._consume_game_log_events(stub)
+        self.assertEqual(received, [event])
+        stub.game_log_watcher = _FakeWatcher([_event("into"), event])
+        HuahuaApp._consume_game_log_events(stub)
+        self.assertEqual(received, [event])
+        self.assertEqual(cleared, [(None, None)])
+
     def test_capture_event_switches_to_burst_and_schedules_a_wake(self) -> None:
         watcher = _FakeWatcher([_event("pigment")])
         pump = _FakePump()

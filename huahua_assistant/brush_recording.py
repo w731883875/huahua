@@ -45,7 +45,9 @@ def recognizer_revision():
         source = marshal.dumps((_match.__wrapped__.__code__, read_card.__code__, detect_cards.__code__,
                                 selected_card.__code__, detect_backpack.__code__,
                                 _same_card_text.__code__, ChoiceTracker._resolve.__code__,
-                                ChoiceTracker.observe_backpack.__code__, ChoiceTracker._confirm_from_paint.__code__))
+                                ChoiceTracker.observe_backpack.__code__, ChoiceTracker._confirm_from_paint.__code__,
+                                ChoiceTracker.observe_game_log.__code__, ChoiceTracker.observe_logged_transition.__code__,
+                                paint_icon_signature.__code__, same_paint_icon.__code__))
     return hashlib.sha256(source + repr(_affix_catalog_index()).encode()).hexdigest()[:16]
 
 
@@ -168,10 +170,13 @@ def choice_at_time(record, timestamp):
         result.update(status="observed", selected=None, brush_type=None, brush_code=None)
         result.update(brush_effect_identity(None))
         result.pop("transition_evidence", None)
-    for key in ("placement", "placement_click", "paint_observation"):
+    for key in ("placement", "placement_click", "paint_observation", "game_log_confirmation"):
         value = result.get(key)
-        if value and value.get("ts", float("inf")) > timestamp:
+        if value and max(value.get("ts", float("inf")), value.get("received_at", 0)) > timestamp:
             result[key] = None
+    if "confirmation_checks" in result:
+        result["confirmation_checks"] = {k: v for k, v in result["confirmation_checks"].items()
+                                         if v.get("ts", float("inf")) <= timestamp}
     return result
 
 
@@ -336,6 +341,9 @@ class ChoiceTracker:
         self.board_rect = None
         self.post_choice_candidate = None
         self.paint_confirmation_candidate = None
+        self.paint_visual = None
+        self.game_log_confirmation = None
+        self.log_transition_candidate = None
 
     def observe(self, cards, rects, confirm, *, geometry, session, ts):
         """Return (choice_id, should_retain_sample). Called before any OCR."""
@@ -358,6 +366,9 @@ class ChoiceTracker:
             if not same:
                 self.post_choice_candidate = None
                 self.paint_confirmation_candidate = None
+                self.paint_visual = None
+                self.game_log_confirmation = None
+                self.log_transition_candidate = None
                 key = uuid.uuid4().hex
                 self.active = key
                 self.records[key] = {
@@ -381,6 +392,7 @@ class ChoiceTracker:
                 self.geometry_since = ts
             self.geometry, self.rects, self.confirm = geometry, rects, confirm
             self.last_seen, self.missing_at = ts, None
+            self.log_transition_candidate = None
             self.suspended = False
             record = self.records[self.active]
             record["card_rects"] = [_rect(r) for r in rects]
@@ -417,6 +429,9 @@ class ChoiceTracker:
             self.post_choice_candidate = None
             self.board_signature = None
             self.paint_confirmation_candidate = None
+            self.paint_visual = None
+            self.game_log_confirmation = None
+            self.log_transition_candidate = None
 
     def _click_result(self, reason):
         self.click_diagnostics[reason] = self.click_diagnostics.get(reason, 0) + 1
@@ -463,6 +478,9 @@ class ChoiceTracker:
             self.post_choice_candidate = None
             self.board_signature = None
             self.paint_confirmation_candidate = None
+            self.paint_visual = None
+            self.game_log_confirmation = None
+            self.log_transition_candidate = None
 
     def _finish(self, ts, reason):
         if self.active is None:
@@ -549,6 +567,100 @@ class ChoiceTracker:
             self.board_rect = board
             self.board_geometry = geometry
 
+    def _confirmation_check(self, record, route, reason, ts, **details):
+        checks = record.setdefault("confirmation_checks", {})
+        value = {"reason": reason, **details}
+        previous = {k: v for k, v in checks.get(route, {}).items() if k != "ts"}
+        if previous != value:
+            checks[route] = {**value, "ts": ts}
+            self._write(record)
+
+    def observe_game_log(self, session, event_ts, received_at, name):
+        """Retain a fresh game action signal; it alone never confirms a choice."""
+        if name != "S8_HZXY_DrawPaper_Brushwork_Click":
+            return
+        with self.lock:
+            record = self.records.get(self.active)
+            if record is None:
+                record = next((r for r in reversed(list(self.records.values())) if r["session"] == session), None)
+            if not record or record["session"] != session or record.get("status") == "confirmed":
+                return
+            reason = None
+            if self.suspended:
+                reason = "observation_interrupted"
+            elif not 0 <= received_at-event_ts <= 3:
+                reason = "stale_game_event"
+            elif (record.get("selected_index") is None
+                  or event_ts < (record.get("selection_at") or float("inf"))):
+                reason = "event_before_selection"
+            elif not record["observed_at"] <= event_ts <= self.last_seen+1.5:
+                reason = "event_outside_choice"
+            elif (record.get("selection_source") == "selection_frame"
+                  and abs(event_ts-(record.get("visual_selection") or {}).get("ts", 0)) > .75):
+                reason = "stale_selection_frame"
+            elif (record.get("closed_at") is not None
+                  and (record.get("close_reason") != "panel_closed"
+                       or not -.15 <= record["closed_at"]-event_ts <= 1.5)):
+                reason = "event_outside_close"
+            if reason:
+                self._confirmation_check(record, "game_log", reason, received_at)
+                return
+            pending = (record["choice_id"], event_ts, record["selected_index"])
+            if self.game_log_confirmation != pending:
+                self.log_transition_candidate = None
+            self.game_log_confirmation = pending
+            record["game_log_confirmation"] = {"name": name, "ts": event_ts, "received_at": received_at,
+                                                "selected_index": record["selected_index"]}
+            self._confirmation_check(record, "game_log", "awaiting_panel_transition", received_at)
+
+    def observe_logged_transition(self, frame, board, geometry, session, ts):
+        """Confirm a logged brush action only after two same-board absent frames."""
+        with self.lock:
+            pending = self.game_log_confirmation
+            if pending is None:
+                return
+            record = self.records.get(pending[0])
+            if record is None or record.get("status") == "confirmed":
+                return
+            closed = record.get("closed_at") or self.missing_at
+            same_cells = matching_board_cells(self.board_signature, board_fingerprint(frame, board))
+            reason = None
+            if self.suspended or record["session"] != session:
+                reason = "observation_interrupted"
+            elif geometry != getattr(self, "board_geometry", None):
+                reason = "geometry_changed"
+            elif self.active not in (None, record["choice_id"]) or record.get("stage") == "direction":
+                reason = "different_choice_or_stage"
+            elif (closed is None or not -.15 <= closed-pending[1] <= 1.5
+                  or not 0 <= ts-self.last_seen <= 5 or record.get("close_reason") not in (None, "panel_closed")):
+                reason = "no_timely_panel_close"
+            elif same_cells < 28:
+                reason = "board_changed_or_unread"
+            elif (record.get("selected_index") != pending[2] or record.get("ocr_conflict")
+                  or (record.get("selection_at") or 0) > pending[1]):
+                reason = "selection_missing_or_conflicting"
+            if reason:
+                self.log_transition_candidate = None
+                self._confirmation_check(record, "game_log", reason, ts)
+                return
+            candidate = self.log_transition_candidate
+            if candidate is None:
+                self.log_transition_candidate = ts
+                self._confirmation_check(record, "game_log", "awaiting_second_board_frame", ts)
+                return
+            if ts-candidate < .25:
+                return
+            if self.active is not None:
+                self._finish(ts, "panel_closed")
+            record.update(confirmed_at=record["closed_at"], resolved_at=ts,
+                          confirmation_source="selected_card_and_game_log",
+                          transition_evidence={"kind": "game_log_and_panel_close", "first_seen": candidate,
+                                               "verified_at": ts, "matching_board_cells": same_cells,
+                                               "game_event_at": pending[1]})
+            self._resolve(record)
+            self._confirmation_check(record, "game_log", "accepted", ts)
+            self.log_transition_candidate = None
+
     def observe_backpack(self, evidence, frame, board, geometry, session, ts):
         """Corroborate acceptance by a continuous cards -> backpack transition.
 
@@ -556,14 +668,17 @@ class ChoiceTracker:
         focus loss, new games and unread selections cannot confirm a choice.
         """
         with self.lock:
-            if (not evidence or self.suspended or self.board_signature is None
-                    or geometry != getattr(self, "board_geometry", None)):
-                self.post_choice_candidate = None
-                return
             record = self.records.get(self.active)
             if record is None:
                 record = next((r for r in reversed(list(self.records.values()))
                                if r["session"] == session), None)
+            if (record and record.get("status") != "confirmed" and record.get("selected_index") is not None
+                    and 0 <= ts-self.last_seen <= 5 and not evidence):
+                self._confirmation_check(record, "backpack", "backpack_not_detected", ts)
+            if (not evidence or self.suspended or self.board_signature is None
+                    or geometry != getattr(self, "board_geometry", None)):
+                self.post_choice_candidate = None
+                return
             if (not record or record["session"] != session or record.get("stage") == "direction"
                     or record.get("selected_index") is None or record.get("status") == "confirmed"
                     or record.get("close_reason") not in (None, "panel_closed")
@@ -582,6 +697,7 @@ class ChoiceTracker:
             same_cells = matching_board_cells(self.board_signature, current)
             if same_cells < 28:
                 self.post_choice_candidate = None
+                self._confirmation_check(record, "backpack", "board_changed_or_unread", ts)
                 return
             candidate = self.post_choice_candidate
             if candidate is None or candidate[0] != record["choice_id"]:
@@ -597,7 +713,7 @@ class ChoiceTracker:
                                                "verified_at": ts, "matching_board_cells": same_cells,
                                                **evidence})
             self._resolve(record)
-            self._write(record)
+            self._confirmation_check(record, "backpack", "accepted", ts)
             self.post_choice_candidate = None
 
     def _resolve(self, record):
@@ -617,7 +733,7 @@ class ChoiceTracker:
         if not card or not card.get("name"):
             record["status"] = "unread"
             return
-        if record.get("confirmation_source") in {"selected_card_to_backpack", "selected_card_to_paint_text"} and card["stage"] != "effect":
+        if record.get("confirmation_source") in {"selected_card_to_backpack", "selected_card_to_paint_text", "selected_card_and_game_log"} and card["stage"] != "effect":
             return
         source = record.get("confirmation_source") or "confirm_click"
         record.update(status="confirmed", selected=card["name"],
@@ -675,7 +791,7 @@ class ChoiceTracker:
             active = self.records.get(self.active)
             if (active and active["session"] == session and snapshot.current_anchor is None
                     and snapshot.brush is not None and self.missing_at is None
-                    and not self.suspended and current.category in {"monster", "gameplay"}):
+                    and not self.suspended):
                 # Keep the last readable state while cards are still present.
                 # A newly appearing matching brush section can then corroborate
                 # acceptance; an already installed identical effect cannot.
@@ -686,6 +802,9 @@ class ChoiceTracker:
                     "level": current.level, "direction": current.direction,
                     "target_object": current.target_object, "match_required": current.match_required,
                 }
+                icon = paint_icon_signature(frame, current.icon_rect)
+                if icon is not None:
+                    self.paint_visual = (active["choice_id"], geometry, icon)
             matches = [r for r in self.records.values() if r["session"] == session
                        and r["stage"] == "effect" and r["closed_at"] is not None
                        and 0 <= ts - r["closed_at"] <= 30]
@@ -728,36 +847,41 @@ class ChoiceTracker:
 
     def _confirm_from_paint(self, record, snapshot, reading, ts, frame, geometry):
         """Require a fresh, matching brush section on the current paint twice."""
+        if record.get("status") == "confirmed":
+            return
         before = record.get("paint_before_choice") or {}
         current = snapshot.current
         index = record.get("selected_index")
         card = record["cards"][index] if index is not None else None
         visual = record.get("visual_selection") or {}
         brush = snapshot.brush
-        # A board marker can appear while preparing to place the same paint.
-        # With a marker, require all five readable paint attributes to match
-        # the pre-choice panel, so another hovered paint cannot supply evidence.
-        profile_matches = all(before.get(k) not in (None, "unknown")
-                              and before[k] == getattr(current, k)
-                              for k in ("category", "level", "direction", "target_object", "match_required"))
+        # Classification may flip during the confirmation animation. Compare
+        # the actual icon, not OCR category/level/direction, to retain identity.
+        reference = self.paint_visual
+        icon_matches = (reference is not None and reference[:2] == (record["choice_id"], geometry)
+                        and same_paint_icon(reference[2], paint_icon_signature(frame, current.icon_rect)))
         same_cells = matching_board_cells(self.board_signature, board_fingerprint(frame, snapshot.board_rect))
         valid = (
             self.active is None and not self.suspended and record.get("status") != "confirmed"
             and record.get("close_reason") == "panel_closed" and not record.get("ocr_conflict")
             and 0 <= ts-record["closed_at"] <= 5 and 0 <= ts-self.last_seen <= 5
             and geometry is not None and geometry == getattr(self, "board_geometry", None)
-            and same_cells >= 28 and snapshot.reliable
-            and (snapshot.current_anchor is None or profile_matches)
+            and same_cells >= 28 and icon_matches
             and (brush is None or not (brush.stage1_options or brush.stage2_options or brush.reading_pending))
             and before and before["ts"] <= record["closed_at"]
-            and not before.get("has_brush_effect") and before["category"] == current.category
-            and not (before.get("subtype") and current.subtype and before["subtype"] != current.subtype)
+            and not before.get("has_brush_effect")
             and card and card.get("name") and reading.get("name") == card["name"]
             and (record.get("selection_source") != "selection_frame"
                  or (visual.get("index") == index and self.last_seen-visual.get("ts", 0) <= .75))
         )
         if not valid:
             self.paint_confirmation_candidate = None
+            reason = ("observation_interrupted" if self.suspended else
+                      "paint_icon_changed_or_unread" if not icon_matches else
+                      "board_changed_or_unread" if same_cells < 28 else
+                      "brush_text_missing_or_different" if not card or reading.get("name") != card.get("name") else
+                      "choice_transition_not_verified")
+            self._confirmation_check(record, "paint_text", reason, ts)
             return
         candidate = self.paint_confirmation_candidate
         identity = (record["choice_id"], reading["name"])
@@ -771,10 +895,11 @@ class ChoiceTracker:
                       transition_evidence={"kind": "current_paint_brush_section",
                                            "first_seen": candidate[2], "verified_at": ts,
                                            "matching_board_cells": same_cells,
-                                           "paint_profile_matches": profile_matches,
+                                           "paint_icon_matches": bool(icon_matches),
                                            "canonical_affix_id": reading["canonical_affix_id"]})
         self._resolve(record)
         self._write(record)
+        self._confirmation_check(record, "paint_text", "accepted", ts)
         self.paint_confirmation_candidate = None
 
 
@@ -855,6 +980,31 @@ def matching_board_cells(before, after):
         return 0
     difference = np.abs(before-after).reshape(6, 4, 6, 4, 3).mean(axis=(1, 3, 4))
     return int(np.count_nonzero(difference <= 25))
+
+
+def paint_icon_signature(frame, rect):
+    """Small in-memory appearance sample, independent of the category reader."""
+    if frame is None or rect is None or rect.w < 12 or rect.h < 12:
+        return None
+    if rect.x < 0 or rect.y < 0 or rect.right > frame.shape[1] or rect.bottom > frame.shape[0]:
+        return None
+    # Remove the outer level/selection frame and retain the paint artwork.
+    dx, dy = round(rect.w*.15), round(rect.h*.15)
+    crop = frame[rect.y+dy:rect.bottom-dy, rect.x+dx:rect.right-dx]
+    sample = cv2.resize(crop, (24, 24), interpolation=cv2.INTER_AREA).astype(np.float32)
+    if float(sample.std(axis=(0, 1)).mean()) < 8:
+        return None  # An empty/smooth patch cannot establish identity.
+    return sample
+
+
+def same_paint_icon(before, after):
+    if before is None or after is None:
+        return False
+    a, b = before.ravel(), after.ravel()
+    a, b = a-a.mean(), b-b.mean()
+    norm = float(np.linalg.norm(a)*np.linalg.norm(b))
+    return bool(norm > 0 and float(np.dot(a, b)/norm) >= .88
+                and float(np.abs(before-after).mean()) <= 22)
 
 
 def detect_backpack(frame, board):
@@ -946,6 +1096,18 @@ class BrushEvidenceService:
                 self.session = session
                 self.tracker.active, self.tracker.signature = None, None
 
+    def game_events(self, events):
+        with self.tracker.lock:
+            if self.session is None or self.stop_event.is_set():
+                return
+            for event in events:
+                if event.kind != "brush_click" or event.game_time is None:
+                    continue
+                try:
+                    self.tracker.observe_game_log(self.session, event.game_time.timestamp(), time.time(), event.name)
+                except OSError as exc:
+                    self.last_error = f"storage:{type(exc).__name__}:{exc}"
+
     def evidence(self, session):
         # Crops/raw OCR stay in the sidecar once; do not copy them to every frame.
         fields = ("choice_id", "session", "stage", "status", "source", "observed_at", "closed_at",
@@ -953,7 +1115,7 @@ class BrushEvidenceService:
                   "clicked_at", "confirmed_at",
                   "selection_at", "selection_source", "confirmation_source", "resolved_at",
                   "brush_type", "brush_code", "cards", "next_choice_id",
-                  "transition_evidence",
+                  "transition_evidence", "game_log_confirmation", "confirmation_checks",
                   "brush_effect_id_status", "brush_effect_id_source", "brush_effect_table",
                   "paint_observation", "placement", "placement_click")
         choices = [{k:v for k,v in r.items() if k in fields}
@@ -973,13 +1135,17 @@ class BrushEvidenceService:
         if ts-self._status_written_at < 2:
             return
         with self.tracker.lock:
+            latest = next((r for r in reversed(list(self.tracker.records.values()))
+                           if r["session"] == self.session), None)
             status = {"ts": ts, "session": self.session, "error": self.last_error,
                       "input": self.monitor.diagnostics(),
                       "click_handling": dict(self.tracker.click_diagnostics),
                       "active_choice_id": self.tracker.active,
                       "window_geometry": self.tracker.geometry,
                       "confirm_rect": _rect(self.tracker.confirm),
-                      "suspended": self.tracker.suspended}
+                      "suspended": self.tracker.suspended,
+                      "latest_choice_id": latest["choice_id"] if latest else None,
+                      "confirmation_checks": latest.get("confirmation_checks", {}) if latest else {}}
         with self.store.lock:
             self.store.root.mkdir(parents=True, exist_ok=True)
             temp = self.store.root / "status.tmp"
@@ -1012,6 +1178,7 @@ class BrushEvidenceService:
                                             "width": window.width, "height": window.height})
                 ts = time.time()
                 if not _foreground_matches(window) or not same_window_geometry(window, find_capture_window()):
+                    self.tracker.suspend(ts)
                     continue
                 if geometry != last_geometry:
                     hint, board = None, None
@@ -1068,6 +1235,7 @@ class BrushEvidenceService:
                     self.tracker.board_click(session, self._board, click.ts, x, y)
             if not found:
                 self.tracker.absent(ts)
+                self.tracker.observe_logged_transition(frame, board, geometry, session, ts)
                 self.tracker.observe_backpack(detect_backpack(frame, board), frame, board, geometry, session, ts)
                 return
             _, rects, confirm = found

@@ -1,0 +1,92 @@
+{
+  "session": "20261128-234000-e25a4b",
+  "choice_id": "ae5e3943bc2b4f62a2bffff7042c664d",
+  "observed_at": 1795880421.294269,
+  "closed_at": 1795880423.0227315,
+  "selection_at": 1795880421.432574,
+  "selected_index": 1,
+  "visual_selection": {
+    "index": 1,
+    "ts": 1795880422.8208647,
+    "source": "three_edge_selection_frame"
+  },
+  "paint_before_choice": {
+    "ts": 1795880422.6285312,
+    "category": "gameplay",
+    "subtype": "狩猎之神",
+    "has_brush_effect": false,
+    "level": 3,
+    "direction": "diagonal",
+    "target_object": "gameplay",
+    "match_required": 3
+  },
+  "paint_observation": {
+    "subtype": null,
+    "category": "monster",
+    "level": 3,
+    "anchor": null,
+    "canonical_affix_id": "spread.place_on.blocked",
+    "agreement": null,
+    "source": "independent_brush_section",
+    "identity_proven": false,
+    "brush_text": "可放置于阻挡地块中",
+    "ts": 1795880424.526666
+  },
+  "cards": [
+    {
+      "name": "将相邻范围中随机1个阻挡地块转变为空白地块",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "spread.clear_scope.blocked.adjacent.random_1",
+      "brush_effect_id": 3001,
+      "brush_effect_ids": [
+        3001
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    {
+      "name": "当前颜料可放置在阻挡地块",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "spread.place_on.blocked",
+      "brush_effect_id": 3010,
+      "brush_effect_ids": [
+        3010
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    }
+  ],
+  "frames": [
+    {
+      "ts": 1795880421.294269,
+      "images": [
+        "frame_0_card_0.webp",
+        "frame_0_card_1.webp"
+      ]
+    },
+    {
+      "ts": 1795880421.697409,
+      "images": [
+        "frame_1_card_0.webp",
+        "frame_1_card_1.webp"
+      ]
+    }
+  ],
+  "game_event": {
+    "received_at": 1795880423.1200373,
+    "auto_follow": true,
+    "captures": true,
+    "game_time": "2026-11-28T23:40:22.754000+08:00",
+    "kind": "brush_click",
+    "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+  },
+  "note": "Original records and card crops; subsequent full frames are unavailable and generated only in tests."
+}

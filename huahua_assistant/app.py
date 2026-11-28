@@ -876,7 +876,7 @@ class HuahuaApp(tk.Tk):
                                   "id_only_requires_verified_accuracy": "笔触待准确率核验"}.get(error, "笔触记录需检查")
             monitor = getattr(self, "mouse_click_monitor", None)
             if monitor is not None and monitor.warning:
-                text += " · " + {"input_low_integrity": "点击通道受限，笔触使用画面确认",
+                text += " · " + {"input_low_integrity": "点击通道受限，笔触使用日志与画面确认",
                                   "input_hook_failed": "鼠标钩子失败，正用备用点击检测"}[monitor.warning]
                 level = "waiting"
             self.record_var.set(text)
@@ -1769,6 +1769,10 @@ class HuahuaApp(tk.Tk):
                 service = getattr(self, "brush_evidence", None)
                 if service is not None:
                     service.context(None, None)
+            else:
+                service = getattr(self, "brush_evidence", None)
+                if service is not None:
+                    service.game_events(events)
             self._sync_game_log_status(watcher)
 
         # 先定「静默与否」。它只看 watcher 的时间戳，跟这一批事件无关，

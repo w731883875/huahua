@@ -1616,7 +1616,8 @@ class HuahuaApp(tk.Tk):
         )
         service = getattr(self, "brush_evidence", None)
         if service is not None:
-            service.context(result.session_id if result.phase in {"opening", "playing"} else None, snapshot)
+            service.context(result.session_id if result.phase in {"opening", "playing"} else None, snapshot,
+                            capture=capture)
             evidence = dict(result.evidence or {})
             evidence["brush_choices"] = service.evidence(result.session_id)
             self.run_recorder.record_brush_choices(evidence["brush_choices"]["choices"])

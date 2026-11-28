@@ -1,0 +1,46 @@
+{
+  "source_session": "20261128-194732-633031",
+  "description": "Retained card crops spanning selection-frame growth and confirmation; original records unchanged. No post-confirmation full frames exist.",
+  "cards": [
+    "将对角斜向范围中最近1个阻挡地块转变为空白地块",
+    "可放置于阻挡地块中"
+  ],
+  "selected_index": 1,
+  "frames": [
+    {
+      "ts": 1795866574.3776793,
+      "images": [
+        "frame_00_card_0.webp",
+        "frame_00_card_1.webp"
+      ]
+    },
+    {
+      "ts": 1795866574.782447,
+      "images": [
+        "frame_01_card_0.webp",
+        "frame_01_card_1.webp"
+      ]
+    },
+    {
+      "ts": 1795866580.3774357,
+      "images": [
+        "frame_02_card_0.webp",
+        "frame_02_card_1.webp"
+      ]
+    },
+    {
+      "ts": 1795866580.8769338,
+      "images": [
+        "frame_03_card_0.webp",
+        "frame_03_card_1.webp"
+      ]
+    },
+    {
+      "ts": 1795866581.6358275,
+      "images": [
+        "frame_04_card_0.webp",
+        "frame_04_card_1.webp"
+      ]
+    }
+  ]
+}

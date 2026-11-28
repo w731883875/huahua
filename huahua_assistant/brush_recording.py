@@ -44,7 +44,8 @@ def recognizer_revision():
         import marshal
         source = marshal.dumps((_match.__wrapped__.__code__, read_card.__code__, detect_cards.__code__,
                                 selected_card.__code__, detect_backpack.__code__,
-                                ChoiceTracker._resolve.__code__, ChoiceTracker.observe_backpack.__code__))
+                                _same_card_text.__code__, ChoiceTracker._resolve.__code__,
+                                ChoiceTracker.observe_backpack.__code__, ChoiceTracker._confirm_from_paint.__code__))
     return hashlib.sha256(source + repr(_affix_catalog_index()).encode()).hexdigest()[:16]
 
 
@@ -281,6 +282,16 @@ def selected_card(cards):
 
 
 def _same_card_text(left, right):
+    # A taller selection crop can include a thin glowing border at its edge.
+    # Remove only dense edge rows, not another line of actual card text.
+    def without_frame(signature):
+        signature = signature.copy()
+        for edge in (slice(0, 3), slice(-3, None)):
+            if ((signature[edge] > 75).mean(axis=1) > .4).any():
+                signature[edge] = 0
+        return signature
+
+    left, right = without_frame(left), without_frame(right)
     if windows_ocr.same_text(left, right):
         return True
     # Selected cards grow vertically to include the glowing frame. A changed
@@ -290,11 +301,17 @@ def _same_card_text(left, right):
         left, right = right, left
     if left.shape[0] - right.shape[0] > 30 or min(left.std(), right.std()) < 1:
         return False
-    padded = cv2.copyMakeBorder(left, 6, 6, 4, 4, cv2.BORDER_CONSTANT, value=0)
-    _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(padded, right, cv2.TM_CCOEFF_NORMED))
+    padded = cv2.copyMakeBorder(left, 12, 12, 14, 14, cv2.BORDER_CONSTANT, value=0)
     energy = padded.astype(np.float32) ** 2
-    covered = energy[y:y+right.shape[0], x:x+right.shape[1]].sum()
-    return score >= .93 and covered >= .8 * energy.sum()
+    # A 9-pixel locator wobble on a 572-pixel card changes the normalized text
+    # size by 1.5%. Align it before comparing, without weakening text identity.
+    for scale in (1., .985, 1.015):
+        candidate = cv2.resize(right, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(padded, candidate, cv2.TM_CCOEFF_NORMED))
+        covered = energy[y:y+candidate.shape[0], x:x+candidate.shape[1]].sum()
+        if score >= .90 and covered >= .8 * energy.sum():
+            return True
+    return False
 
 
 class ChoiceTracker:
@@ -318,6 +335,7 @@ class ChoiceTracker:
         self.board_signature = None
         self.board_rect = None
         self.post_choice_candidate = None
+        self.paint_confirmation_candidate = None
 
     def observe(self, cards, rects, confirm, *, geometry, session, ts):
         """Return (choice_id, should_retain_sample). Called before any OCR."""
@@ -339,6 +357,7 @@ class ChoiceTracker:
                 self._finish(ts, "cards_changed")
             if not same:
                 self.post_choice_candidate = None
+                self.paint_confirmation_candidate = None
                 key = uuid.uuid4().hex
                 self.active = key
                 self.records[key] = {
@@ -397,6 +416,7 @@ class ChoiceTracker:
             # A gap in observation cannot establish a continuous UI transition.
             self.post_choice_candidate = None
             self.board_signature = None
+            self.paint_confirmation_candidate = None
 
     def _click_result(self, reason):
         self.click_diagnostics[reason] = self.click_diagnostics.get(reason, 0) + 1
@@ -442,6 +462,7 @@ class ChoiceTracker:
             self._finish(ts, reason)
             self.post_choice_candidate = None
             self.board_signature = None
+            self.paint_confirmation_candidate = None
 
     def _finish(self, ts, reason):
         if self.active is None:
@@ -596,7 +617,7 @@ class ChoiceTracker:
         if not card or not card.get("name"):
             record["status"] = "unread"
             return
-        if record.get("confirmation_source") == "selected_card_to_backpack" and card["stage"] != "effect":
+        if record.get("confirmation_source") in {"selected_card_to_backpack", "selected_card_to_paint_text"} and card["stage"] != "effect":
             return
         source = record.get("confirmation_source") or "confirm_click"
         record.update(status="confirmed", selected=card["name"],
@@ -642,13 +663,29 @@ class ChoiceTracker:
                 "source": "board_click", "status": "unverified"}
             self._write(record)
 
-    def observe_paint(self, session, snapshot, ts):
+    def observe_paint(self, session, snapshot, ts, *, frame=None, geometry=None):
         """Independent text corroboration, explicitly not proof of paint identity."""
         current = snapshot.current if snapshot is not None else None
         if current is None:
+            with self.lock:
+                self.paint_confirmation_candidate = None
             return
         reading = match_card([current.brush_effect_text]) if current.brush_effect_text else match_card([])
         with self.lock:
+            active = self.records.get(self.active)
+            if (active and active["session"] == session and snapshot.current_anchor is None
+                    and snapshot.brush is not None and self.missing_at is None
+                    and not self.suspended and current.category in {"monster", "gameplay"}):
+                # Keep the last readable state while cards are still present.
+                # A newly appearing matching brush section can then corroborate
+                # acceptance; an already installed identical effect cannot.
+                active["paint_before_choice"] = {
+                    "ts": ts, "category": current.category, "subtype": current.subtype,
+                    "has_brush_effect": (bool(current.brush_effect_text)
+                                         or bool((active.get("paint_before_choice") or {}).get("has_brush_effect"))),
+                    "level": current.level, "direction": current.direction,
+                    "target_object": current.target_object, "match_required": current.match_required,
+                }
             matches = [r for r in self.records.values() if r["session"] == session
                        and r["stage"] == "effect" and r["closed_at"] is not None
                        and 0 <= ts - r["closed_at"] <= 30]
@@ -659,6 +696,7 @@ class ChoiceTracker:
             if any(r["session"] == session and r["observed_at"] > record["observed_at"]
                    for r in self.records.values()):
                 return
+            self._confirm_from_paint(record, snapshot, reading, ts, frame, geometry)
             click = record.get("placement_click")
             if click and snapshot.current_anchor == (click["row"], click["col"]):
                 tile = next((t for t in snapshot.tiles if (t.row, t.col) == snapshot.current_anchor), None)
@@ -687,6 +725,57 @@ class ChoiceTracker:
                     return
                 record["paint_observation"] = {**observation, "ts": ts}
                 self._write(record)
+
+    def _confirm_from_paint(self, record, snapshot, reading, ts, frame, geometry):
+        """Require a fresh, matching brush section on the current paint twice."""
+        before = record.get("paint_before_choice") or {}
+        current = snapshot.current
+        index = record.get("selected_index")
+        card = record["cards"][index] if index is not None else None
+        visual = record.get("visual_selection") or {}
+        brush = snapshot.brush
+        # A board marker can appear while preparing to place the same paint.
+        # With a marker, require all five readable paint attributes to match
+        # the pre-choice panel, so another hovered paint cannot supply evidence.
+        profile_matches = all(before.get(k) not in (None, "unknown")
+                              and before[k] == getattr(current, k)
+                              for k in ("category", "level", "direction", "target_object", "match_required"))
+        same_cells = matching_board_cells(self.board_signature, board_fingerprint(frame, snapshot.board_rect))
+        valid = (
+            self.active is None and not self.suspended and record.get("status") != "confirmed"
+            and record.get("close_reason") == "panel_closed" and not record.get("ocr_conflict")
+            and 0 <= ts-record["closed_at"] <= 5 and 0 <= ts-self.last_seen <= 5
+            and geometry is not None and geometry == getattr(self, "board_geometry", None)
+            and same_cells >= 28 and snapshot.reliable
+            and (snapshot.current_anchor is None or profile_matches)
+            and (brush is None or not (brush.stage1_options or brush.stage2_options or brush.reading_pending))
+            and before and before["ts"] <= record["closed_at"]
+            and not before.get("has_brush_effect") and before["category"] == current.category
+            and not (before.get("subtype") and current.subtype and before["subtype"] != current.subtype)
+            and card and card.get("name") and reading.get("name") == card["name"]
+            and (record.get("selection_source") != "selection_frame"
+                 or (visual.get("index") == index and self.last_seen-visual.get("ts", 0) <= .75))
+        )
+        if not valid:
+            self.paint_confirmation_candidate = None
+            return
+        candidate = self.paint_confirmation_candidate
+        identity = (record["choice_id"], reading["name"])
+        if candidate is None or candidate[:2] != identity:
+            self.paint_confirmation_candidate = (*identity, ts)
+            return
+        if ts-candidate[2] < .25:
+            return
+        record.update(confirmed_at=record["closed_at"], resolved_at=ts,
+                      confirmation_source="selected_card_to_paint_text",
+                      transition_evidence={"kind": "current_paint_brush_section",
+                                           "first_seen": candidate[2], "verified_at": ts,
+                                           "matching_board_cells": same_cells,
+                                           "paint_profile_matches": profile_matches,
+                                           "canonical_affix_id": reading["canonical_affix_id"]})
+        self._resolve(record)
+        self._write(record)
+        self.paint_confirmation_candidate = None
 
 
 def _foreground_matches(window):
@@ -773,7 +862,7 @@ def detect_backpack(frame, board):
     if frame is None or board is None:
         return None
     from .vision import (_bounded_rect, _calibrated_backpack_slots, backpack_panel_evidence,
-                         BACKPACK_PANEL_MIN_DARK85, BACKPACK_PANEL_MIN_FP_MEAN)
+                         BACKPACK_PANEL_MIN_DARK85, BACKPACK_PANEL_MIN_FP_MEAN, BACKPACK_PANEL_MIN_SLOTS)
     # Normalize using the measured board; fixed screen/window dimensions do not
     # participate. Slot detection uses the same tested evidence as board vision.
     scale = 420/max(1, board.w)
@@ -784,7 +873,7 @@ def detect_backpack(frame, board):
     panel = _bounded_rect(x, b.y+b.h*.29, w-b.w*.06-x, b.h*.50, w, h)
     slots = _calibrated_backpack_slots(small, panel)
     evidence = backpack_panel_evidence(small, panel, slots)
-    if (len(slots) < 8 or evidence["dark85"] < BACKPACK_PANEL_MIN_DARK85
+    if (len(slots) < BACKPACK_PANEL_MIN_SLOTS or evidence["dark85"] < BACKPACK_PANEL_MIN_DARK85
             or evidence["fp_mean"] < BACKPACK_PANEL_MIN_FP_MEAN):
         return None
     return {"slots": len(slots), "dark85": round(evidence["dark85"], 4),
@@ -838,13 +927,18 @@ class BrushEvidenceService:
         if self.worker is not None:
             self.worker.join(timeout=5)
 
-    def context(self, session, snapshot):
+    def context(self, session, snapshot, *, capture=None):
         with self.tracker.lock:
             try:
                 if self.session != session:
                     self.tracker.boundary(time.time())
                     self.session = session
-                self.tracker.observe_paint(session, snapshot, time.time())
+                window = capture.window if capture is not None else None
+                geometry = ((window.hwnd, window.left, window.top, window.width, window.height)
+                            if window is not None else None)
+                self.tracker.observe_paint(session, snapshot, time.time(),
+                                           frame=capture.image if capture is not None else None,
+                                           geometry=geometry)
             except OSError as exc:
                 self.last_error = f"storage:{type(exc).__name__}:{exc}"
                 # A full/unwritable evidence disk cannot stall the board recorder

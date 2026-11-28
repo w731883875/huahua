@@ -40,7 +40,7 @@ def write_report(store, output):
                       '<style>body{font:16px system-ui;max-width:1200px;margin:32px auto;background:#f4f6f8;color:#172332}'
                       'article{background:white;padding:20px;margin:20px 0;border-radius:12px}h2{font-size:18px}'
                       '.images{display:flex;flex-wrap:wrap}figure{margin:8px}img{max-width:520px}pre{white-space:pre-wrap}</style>'
-                      '<h1>笔触记录核对</h1><p>第二阶段由选卡与确认点击核实，或由选中卡片连续切换到同一棋盘的背包界面核实；'
+                      '<h1>笔触记录核对</h1><p>第二阶段由选卡与确认点击核实，或由选中卡片连续切换到同一棋盘的背包界面、当前颜料新出现的匹配笔触正文核实；'
                       '第一阶段可由选中类别与随后第二阶段卡片交叉核实。选中未确认时结果保持空值。'
                       'OCR 相似分不代表准确率；未知和漏记必须纳入人工核对。官方 ID 可能有多个候选。</p>'
                       f'<p>图片空间：{store.image_bytes/1024/1024:.1f} / {store.max_bytes/1024/1024:.0f} MiB。'

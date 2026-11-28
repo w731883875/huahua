@@ -13,7 +13,7 @@ from huahua_assistant.paint_panel import parse_lines
 from huahua_assistant.models import PaintDirection, PaintObject, Rect
 from huahua_assistant.brush_recording import (
     EvidenceStore, ChoiceTracker, match_card, audit_report,
-    detect_cards, selected_card, _same_card_text,
+    detect_cards, selected_card, _same_card_text, detect_backpack,
     BrushEvidenceService, recognizer_revision, choice_at_time,
 )
 from huahua_assistant.replay_effects import selection_evidence
@@ -53,6 +53,32 @@ class SeparateEffectsTest(unittest.TestCase):
 
 
 class MatchTest(unittest.TestCase):
+    def test_exact_official_randomize_sentence_is_not_rejected_by_similar_targets(self):
+        for suffix, official in (('颜料', 2009), ('怪物颜料', 2010), ('玩法颜料', 2011)):
+            with self.subTest(suffix=suffix):
+                result = match_card(['将作用范围内的颜料转变为同等级的随机'+suffix])
+                self.assertEqual(result['brush_effect_id'], official)
+        # Exact OCR lines from the failed 19:13 recording, including a dropped 的.
+        self.assertEqual(match_card(['将作用范围内颜料转变为同等级的', '随机颜料'])['brush_effect_id'], 2009)
+
+    def test_backpack_transition_detector_scales_and_rejects_other_pages(self):
+        root = Path(__file__).resolve().parents[1]
+        cases = [('初始和背包宝箱.png', True), ('背包第一页.png', True),
+                 ('堆砌后选择前.png', False), ('结束--地块全部无空白和入画按钮.png', False),
+                 ('重新获取随机调色颜料之后.png', False)]
+        for name, expected in cases:
+            path = root/'jietu'/name
+            if not path.exists():
+                self.skipTest('local game fixtures unavailable')
+            original = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+            for scale in (.65, 1., 1.3):
+                with self.subTest(name=name, scale=scale):
+                    frame = cv2.resize(original, None, fx=scale, fy=scale)
+                    board, _ = detect_cards(frame)
+                    s = min(1., 1280/frame.shape[1])
+                    board = Rect(*(round(v/s) for v in (board.x, board.y, board.w, board.h)))
+                    self.assertEqual(bool(detect_backpack(frame, board)), expected)
+
     def test_card_crop_height_jitter_keeps_text_but_not_a_second_line(self):
         rng = np.random.default_rng(42)
         text = rng.integers(0, 200, (22, 320), dtype=np.uint8)
@@ -137,6 +163,179 @@ class RecordingTest(unittest.TestCase):
                              geometry=geometry, session='s1', ts=ts+.15)
         self.tracker.reading(key, [match_card(['作用方向改为横向']), match_card(['调色目标的进度要求减少3'])])
         return key
+
+    def visual_transition(self, *, ts=10.3, frame=None, geometry=(1, 0, 0, 200, 200),
+                          session='s1', present=True):
+        frame = frame if frame is not None else np.full((200, 200, 3), 90, np.uint8)
+        evidence = {'slots': 15, 'dark85': .35, 'fp_mean': .55} if present else None
+        self.tracker.absent(ts)
+        self.tracker.observe_backpack(evidence, frame, Rect(0, 0, 60, 60), geometry, session, ts)
+
+    def remember_board(self):
+        frame = np.full((200, 200, 3), 90, np.uint8)
+        self.tracker.observe_board(frame, Rect(0, 0, 60, 60), (1, 0, 0, 200, 200), 10.15)
+
+    def test_low_input_permissions_do_not_prevent_visual_confirmation_and_selected_id(self):
+        key = self.show_selected(index=0)
+        # Actual chosen effect in this failed run; the other slot being unread
+        # cannot prevent recording the selected slot.
+        self.tracker.records[key]['cards'] = [match_card(['使自身等级提升2级']), match_card([])]
+        self.remember_board()
+        self.visual_transition(ts=10.3)
+        self.assertIsNone(self.store.records()[key]['selected'])
+        self.visual_transition(ts=10.6)
+        record = self.store.records()[key]
+        self.assertEqual(record['status'], 'confirmed')
+        self.assertEqual(record['selected'], '自身提升2级')
+        self.assertEqual(record['brush_effect_id'], 2002)
+        self.assertEqual(record['source'], 'selected_card_to_backpack')
+        self.assertIsNone(record['clicked_at'])
+        self.assertEqual(record['transition_evidence']['matching_board_cells'], 36)
+        self.assertIsNone(choice_at_time(record, 10.4)['brush_effect_id'])
+        self.assertEqual(choice_at_time(record, 10.7)['brush_effect_id'], 2002)
+
+    def test_visual_confirmation_can_finish_after_close_debounce(self):
+        key = self.show_selected()
+        self.remember_board()
+        self.tracker.absent(10.2)
+        self.tracker.absent(10.6)
+        self.assertIsNone(self.tracker.active)
+        self.visual_transition(ts=10.7)
+        self.visual_transition(ts=11)
+        self.assertEqual(self.store.records()[key]['brush_effect_id'], 1012)
+
+    def test_visual_confirmation_waits_for_late_ocr(self):
+        cards = self.highlighted(0)
+        key, _ = self.tracker.observe(cards, self.rects, self.confirm,
+                                      geometry=(1, 0, 0, 200, 200), session='s1', ts=10)
+        self.tracker.observe(cards, self.rects, self.confirm,
+                             geometry=(1, 0, 0, 200, 200), session='s1', ts=10.15)
+        self.remember_board()
+        self.visual_transition(ts=10.3)
+        self.visual_transition(ts=10.6)
+        self.assertEqual(self.store.records()[key]['status'], 'unread')
+        self.tracker.reading(key, [match_card(['使自身等级提升2级']), match_card([])])
+        self.assertEqual(self.store.records()[key]['brush_effect_id'], 2002)
+        self.tracker.reading(key, [match_card(['作用方向改为横向']), match_card([])])
+        self.assertEqual(self.store.records()[key]['status'], 'unconfirmed')
+        self.assertIsNone(self.store.records()[key]['brush_effect_id'])
+
+    def test_missing_selection_or_backpack_cannot_confirm(self):
+        key, _ = self.show()
+        self.tracker.reading(key, [match_card(['使自身等级提升2级'])]*2)
+        self.remember_board()
+        self.visual_transition(ts=10.3)
+        self.visual_transition(ts=10.6)
+        self.visual_transition(ts=10.8)
+        self.assertEqual(self.store.records()[key]['status'], 'unconfirmed')
+        key = self.show_selected(ts=12)
+        self.remember_board()
+        self.visual_transition(ts=12.3, present=False)
+        self.visual_transition(ts=12.6, present=False)
+        self.visual_transition(ts=12.8, present=False)
+        self.assertEqual(self.store.records()[key]['status'], 'unconfirmed')
+
+    def test_focus_loss_resize_new_session_and_different_board_cannot_confirm(self):
+        for condition in ('focus', 'resize', 'session', 'board', 'stale'):
+            with self.subTest(condition=condition):
+                self.tracker = ChoiceTracker(self.store)
+                key = self.show_selected()
+                self.remember_board()
+                kwargs = {}
+                if condition == 'focus':
+                    self.tracker.suspend(10.2)
+                elif condition == 'resize':
+                    kwargs['geometry'] = (1, 10, 10, 200, 200)
+                elif condition == 'session':
+                    kwargs['session'] = 'other'
+                elif condition == 'board':
+                    kwargs['frame'] = np.full((200, 200, 3), 230, np.uint8)
+                start = 14 if condition == 'stale' else 10.3
+                self.visual_transition(ts=start, **kwargs)
+                self.visual_transition(ts=start+.4, **kwargs)
+                self.assertNotEqual(self.store.records()[key]['status'], 'confirmed')
+
+    def test_backpack_must_be_continuous_and_never_confirms_a_category(self):
+        key = self.show_selected()
+        self.remember_board()
+        self.visual_transition(ts=10.3)
+        self.visual_transition(ts=10.5, present=False)
+        self.visual_transition(ts=10.6)
+        self.assertNotEqual(self.store.records()[key]['status'], 'confirmed')
+        self.tracker.records[key]['stage'] = 'direction'
+        self.tracker.records[key]['cards'] = [match_card(['转变调色目标和效果']), match_card(['附加额外的调色效果'])]
+        self.visual_transition(ts=11)
+        self.assertNotEqual(self.store.records()[key]['status'], 'confirmed')
+
+    def test_stage1_highlight_plus_one_known_second_stage_card_is_sufficient(self):
+        key, _ = self.show()
+        self.tracker.click(10.1, 20, 75, (1, 0, 0, 200, 200))
+        self.tracker.reading(key, [match_card(['转变调色目标和效果']), match_card(['附加额外的调色效果'])])
+        changed = tuple(np.random.default_rng(i).integers(0, 255, (40, 160, 3), dtype=np.uint8) for i in range(2))
+        next_key, _ = self.tracker.observe(changed, self.rects, self.confirm,
+                                           geometry=(1, 0, 0, 200, 200), session='s1', ts=12)
+        self.tracker.reading(next_key, [match_card(['使自身等级提升2级']), match_card([])])
+        self.assertEqual(self.store.records()[key]['selected'], 'stack')
+        self.assertEqual(self.store.records()[key]['brush_code'], '2')
+        self.assertEqual(self.store.records()[key]['source'], 'stage2_cards')
+
+    def test_single_second_stage_card_without_prior_selection_cannot_guess_category(self):
+        key, _ = self.show()
+        self.tracker.reading(key, [match_card(['转变调色目标和效果']), match_card(['附加额外的调色效果'])])
+        changed = tuple(np.random.default_rng(i).integers(0, 255, (40, 160, 3), dtype=np.uint8) for i in range(2))
+        next_key, _ = self.tracker.observe(changed, self.rects, self.confirm,
+                                           geometry=(1, 0, 0, 200, 200), session='s1', ts=12)
+        self.tracker.reading(next_key, [match_card(['使自身等级提升2级']), match_card([])])
+        self.assertIsNone(self.store.records()[key]['selected'])
+
+    def test_service_saves_live_diagnostics_without_images(self):
+        service = BrushEvidenceService(MouseClickMonitor(), store=self.store)
+        service.session = 's1'
+        service.monitor.integrity = {'rid': 4096, 'name': 'LOW'}
+        service._publish_status(10)
+        status = json.loads((self.store.root/'status.json').read_text(encoding='utf8'))
+        self.assertEqual(status['input']['warning'], 'input_low_integrity')
+        self.assertEqual(status['session'], 's1')
+        self.assertFalse((self.store.root/'images').exists())
+
+    def test_service_with_zero_clicks_records_both_confirmed_stages_and_effect_id(self):
+        service = BrushEvidenceService(MouseClickMonitor(), store=self.store)
+        service.session = 's1'
+        tracker = service.tracker
+        geometry = (1, 0, 0, 200, 200)
+        board = Rect(0, 0, 60, 60)
+        rects = (Rect(70, 10, 120, 40), Rect(70, 65, 120, 40))
+        frame = np.full((200, 200, 3), 90, np.uint8)
+        direction_frame = frame.copy()
+        cv2.rectangle(direction_frame, (70, 65), (189, 104), (250, 240, 210), 2)
+        service._accept_sample(direction_frame, (board, rects, self.confirm), geometry, 10, 's1', [])
+        service._accept_sample(direction_frame, (board, rects, self.confirm), geometry, 10.15, 's1', [])
+        category = tracker.active
+        tracker.reading(category, [match_card(['转变调色目标和效果']), match_card(['附加额外的调色效果'])])
+        # Distinct effect text ensures an actual stage transition, not a manual
+        # state edit. There are no mouse events in either feed.
+        effect_frame = frame.copy()
+        for rect in rects:
+            cv2.putText(effect_frame, 'SELF +2', (rect.x+30, rect.y+26), cv2.FONT_HERSHEY_SIMPLEX, .4, (255,255,255), 1)
+        cv2.rectangle(effect_frame, (70, 10), (189, 49), (250, 240, 210), 2)
+        service._accept_sample(effect_frame, (board, rects, self.confirm), geometry, 11, 's1', [])
+        service._accept_sample(effect_frame, (board, rects, self.confirm), geometry, 11.15, 's1', [])
+        effect = tracker.active
+        self.assertNotEqual(category, effect)
+        tracker.reading(effect, [match_card(['使自身等级提升2级']), match_card(['将作用范围内的颜料转变为同等级的随机颜料'])])
+        self.assertEqual(self.store.records()[category]['selected'], 'stack')
+        self.assertIsNone(self.store.records()[effect]['selected'])
+        with patch('huahua_assistant.brush_recording.detect_backpack', return_value={'slots':15,'dark85':.35,'fp_mean':.55}):
+            service._accept_sample(frame, None, geometry, 11.3, 's1', [], board=board)
+            service._accept_sample(frame, None, geometry, 11.6, 's1', [], board=board)
+        self.assertEqual(self.store.records()[effect]['brush_effect_id'], 2002)
+        self.assertEqual(service.monitor.diagnostics()['hook'], 0)
+        from huahua_assistant.run_recorder import AutomaticRunRecorder
+        recorder = AutomaticRunRecorder(path=None, external_brush_choices=True)
+        self.addCleanup(recorder.close)
+        recorder.session_id = 's1'
+        recorder.record_brush_choices(service.evidence('s1')['choices'])
+        self.assertEqual([r['payload']['selected'] for r in recorder._events], ['stack', '自身提升2级'])
 
     def test_real_frame_border_requires_three_edges_and_unique_slot(self):
         self.assertIsNone(selected_card(self.cards))
@@ -235,6 +434,18 @@ class RecordingTest(unittest.TestCase):
         self.tracker.boundary(12, 'capture_stopped')
         self.assertEqual(self.store.records()[key]['status'], 'unconfirmed')
         self.assertIsNone(self.store.records()[key]['brush_effect_id'])
+
+    def test_interior_card_edge_does_not_split_offer_or_lose_selected_slot(self):
+        key = self.show_selected()
+        clipped_rects = tuple(Rect(r.x+45, r.y, r.w-45, r.h) for r in self.rects)
+        clipped_cards = tuple(c[:,45:] for c in self.highlighted(1))
+        next_key, retain = self.tracker.observe(clipped_cards, clipped_rects, self.confirm,
+                                               geometry=(1,0,0,200,200), session='s1', ts=10.3)
+        self.assertEqual(next_key, key)
+        self.assertFalse(retain)
+        self.assertEqual(self.tracker.rects, self.rects)
+        self.assertEqual(self.store.records()[key]['selected_index'], 1)
+        self.assertEqual(self.show_selected(ts=10.4), key)
 
     def test_visual_selection_replay_masks_future_choice(self):
         key = self.show_selected()

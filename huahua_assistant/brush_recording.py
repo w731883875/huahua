@@ -42,7 +42,9 @@ def recognizer_revision():
         source = Path(__file__).read_bytes().replace(b"\r\n", b"\n")
     except OSError:  # Frozen executable has no loose source file.
         import marshal
-        source = marshal.dumps((_match.__wrapped__.__code__, read_card.__code__, detect_cards.__code__))
+        source = marshal.dumps((_match.__wrapped__.__code__, read_card.__code__, detect_cards.__code__,
+                                selected_card.__code__, detect_backpack.__code__,
+                                ChoiceTracker._resolve.__code__, ChoiceTracker.observe_backpack.__code__))
     return hashlib.sha256(source + repr(_affix_catalog_index()).encode()).hexdigest()[:16]
 
 
@@ -58,10 +60,17 @@ def _match(text):
             return {**empty, "name": brush.value, "stage": "direction",
                     "score": round(lcs_ratio(description, text), 4)}
     ranks = {}
+    exact = {name for name, alias in _affix_catalog_index() if _clean(alias) == text}
+    if len(exact) == 1:
+        # An exact official sentence is not ambiguous merely because another
+        # sentence differs by one target word (随机颜料 / 随机怪物颜料).
+        name = next(iter(exact))
+        return {"name": name, "stage": "effect", "score": 1.0, "margin": None, "match_method": "exact_alias",
+                **brush_effect_identity(name)}
     for name, alias in _affix_catalog_index():
         alias = _clean(alias)
         # Do not infer a missing number/direction from a near-identical effect.
-        tokens = r"\d+|横向|纵向|相邻|全图|斜对角|对角斜向|阻挡|虚空|随机|最近"
+        tokens = r"\d+|横向|纵向|相邻|全图|斜对角|对角斜向|阻挡|虚空|随机|最近|怪物|玩法"
         if sorted(re.findall(tokens, alias)) != sorted(re.findall(tokens, text)):
             continue
         ranks[name] = max(ranks.get(name, 0.0), dice_similarity(alias, text))
@@ -157,6 +166,7 @@ def choice_at_time(record, timestamp):
     if (result.get("resolved_at") or result.get("closed_at") or float("inf")) > timestamp:
         result.update(status="observed", selected=None, brush_type=None, brush_code=None)
         result.update(brush_effect_identity(None))
+        result.pop("transition_evidence", None)
     for key in ("placement", "placement_click", "paint_observation"):
         value = result.get(key)
         if value and value.get("ts", float("inf")) > timestamp:
@@ -305,18 +315,30 @@ class ChoiceTracker:
         self.visual_candidate = None
         self.visual_count = 0
         self.click_diagnostics = {}
+        self.board_signature = None
+        self.board_rect = None
+        self.post_choice_candidate = None
 
     def observe(self, cards, rects, confirm, *, geometry, session, ts):
         """Return (choice_id, should_retain_sample). Called before any OCR."""
         signature = _signatures(cards)
         with self.lock:
             previous = self.records.get(self.active)
+            # A texture edge inside the card can occasionally replace its left
+            # border, clipping 1/4 of both cards while the right border stays put.
+            # Do not create a new offer or overwrite its text with that fragment.
+            if (previous and previous["session"] == session and geometry == self.geometry
+                    and len(rects) == len(self.rects) == 2
+                    and all(r.w < old.w*.85 and abs(r.right-old.right) <= old.w*.03
+                            for r, old in zip(rects, self.rects))):
+                return self.active, False
             same = (previous is not None and previous["session"] == session and self.signature is not None
                     and len(signature) == len(self.signature)
                     and all(_same_card_text(a, b) for a, b in zip(signature, self.signature)))
             if previous is not None and not same:
                 self._finish(ts, "cards_changed")
             if not same:
+                self.post_choice_candidate = None
                 key = uuid.uuid4().hex
                 self.active = key
                 self.records[key] = {
@@ -344,6 +366,7 @@ class ChoiceTracker:
             record = self.records[self.active]
             record["card_rects"] = [_rect(r) for r in rects]
             record["frame_size"] = list(geometry[-2:])
+            record["confirm_rect"] = _rect(confirm)
             self._visual_selection(record, cards, ts)
             retain = record["samples_queued"] == 0 or (
                 record["samples_queued"] < 2 and ts - record["observed_at"] >= .4)
@@ -371,6 +394,9 @@ class ChoiceTracker:
             self.suspended = True
             self.missing_at = None
             self.visual_candidate, self.visual_count = None, 0
+            # A gap in observation cannot establish a continuous UI transition.
+            self.post_choice_candidate = None
+            self.board_signature = None
 
     def _click_result(self, reason):
         self.click_diagnostics[reason] = self.click_diagnostics.get(reason, 0) + 1
@@ -414,6 +440,8 @@ class ChoiceTracker:
     def boundary(self, ts, reason="session_changed"):
         with self.lock:
             self._finish(ts, reason)
+            self.post_choice_candidate = None
+            self.board_signature = None
 
     def _finish(self, ts, reason):
         if self.active is None:
@@ -457,9 +485,9 @@ class ChoiceTracker:
     def _resolve_previous(self, next_record):
         """A recognized effect page proves the preceding category was accepted.
 
-        Both effect slots must belong to the same brush type. This also works
-        when the click hook missed the category click; generic disappearance
-        and focus changes can never satisfy it.
+        Known slots must agree with the observed category selection, or both
+        slots must identify a unique category. Generic disappearance and focus
+        changes can never satisfy it.
         """
         previous = self.records.get(next_record.get("previous_choice_id"))
         if previous and previous.get("confirmation_source") == "stage2_cards":
@@ -470,14 +498,18 @@ class ChoiceTracker:
                 or next_record.get("stage") != "effect" or next_record.get("ocr_conflict")
                 or previous.get("close_reason") != "cards_changed"):
             return
-        rules = [resolve_affix(c.get("name")) if c else None for c in next_record["cards"]]
-        if len(rules) != 2 or any(r is None for r in rules):
+        rules = [resolve_affix(c.get("name")) for c in next_record["cards"] if c and c.get("name")]
+        if not rules or any(r is None for r in rules):
             return
         kinds = {r.brush_type.value for r in rules}
         indices = [i for i, c in enumerate(previous["cards"]) if c and c.get("name") in kinds]
         if len(kinds) != 1 or len(indices) != 1:
             return
         index = indices[0]
+        # One recognized next-stage card suffices only when it agrees with an
+        # independently observed selection. Without that, require both slots.
+        if len(rules) < 2 and previous.get("selected_index") != index:
+            return
         if previous.get("selected_index") != index:
             previous.update(selection_at=previous["closed_at"], selection_source="stage2_cards", clicked_at=None)
         previous.update(selected_index=index, confirmed_at=previous["closed_at"],
@@ -486,6 +518,66 @@ class ChoiceTracker:
             previous.update(selection_at=previous["closed_at"], selection_source="stage2_cards")
         self._resolve(previous)
         self._write(previous)
+
+    def observe_board(self, frame, board, geometry, ts):
+        """Retain a small board fingerprint while the offered cards are visible."""
+        with self.lock:
+            if self.active is None or board is None:
+                return
+            self.board_signature = board_fingerprint(frame, board)
+            self.board_rect = board
+            self.board_geometry = geometry
+
+    def observe_backpack(self, evidence, frame, board, geometry, session, ts):
+        """Corroborate acceptance by a continuous cards -> backpack transition.
+
+        No input permissions are needed. Generic disappearance, scene exits,
+        focus loss, new games and unread selections cannot confirm a choice.
+        """
+        with self.lock:
+            if (not evidence or self.suspended or self.board_signature is None
+                    or geometry != getattr(self, "board_geometry", None)):
+                self.post_choice_candidate = None
+                return
+            record = self.records.get(self.active)
+            if record is None:
+                record = next((r for r in reversed(list(self.records.values()))
+                               if r["session"] == session), None)
+            if (not record or record["session"] != session or record.get("stage") == "direction"
+                    or record.get("selected_index") is None or record.get("status") == "confirmed"
+                    or record.get("close_reason") not in (None, "panel_closed")
+                    or not 0 <= ts-self.last_seen <= 3):
+                self.post_choice_candidate = None
+                return
+            visual = record.get("visual_selection") or {}
+            if (record.get("selection_source") == "selection_frame"
+                    and (visual.get("index") != record["selected_index"]
+                         or self.last_seen-visual.get("ts", 0) > .75)):
+                self.post_choice_candidate = None
+                return
+            # Most terrain must be the same board. Allow local level/frame
+            # animations and affected cells, without accepting an unrelated page.
+            current = board_fingerprint(frame, board)
+            same_cells = matching_board_cells(self.board_signature, current)
+            if same_cells < 28:
+                self.post_choice_candidate = None
+                return
+            candidate = self.post_choice_candidate
+            if candidate is None or candidate[0] != record["choice_id"]:
+                self.post_choice_candidate = (record["choice_id"], ts)
+                return
+            if ts-candidate[1] < .25:
+                return
+            if self.active is not None:
+                self._finish(ts, "panel_closed")
+            record.update(confirmed_at=record["closed_at"], resolved_at=ts,
+                          confirmation_source="selected_card_to_backpack",
+                          transition_evidence={"kind": "backpack", "first_seen": candidate[1],
+                                               "verified_at": ts, "matching_board_cells": same_cells,
+                                               **evidence})
+            self._resolve(record)
+            self._write(record)
+            self.post_choice_candidate = None
 
     def _resolve(self, record):
         record.update(brush_effect_identity(None))
@@ -503,6 +595,8 @@ class ChoiceTracker:
         card = record["cards"][index]
         if not card or not card.get("name"):
             record["status"] = "unread"
+            return
+        if record.get("confirmation_source") == "selected_card_to_backpack" and card["stage"] != "effect":
             return
         source = record.get("confirmation_source") or "confirm_click"
         record.update(status="confirmed", selected=card["name"],
@@ -658,6 +752,45 @@ def detect_cards(frame, hint=None):
     return fitted.rect, (project(fitted.rect), tuple(project(r) for r in cards), project(confirm))
 
 
+def board_fingerprint(frame, board):
+    if frame is None or board is None:
+        return None
+    crop = frame[max(0, board.y):board.bottom, max(0, board.x):board.right]
+    if not crop.size:
+        return None
+    return cv2.resize(crop, (24, 24), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+
+def matching_board_cells(before, after):
+    if before is None or after is None:
+        return 0
+    difference = np.abs(before-after).reshape(6, 4, 6, 4, 3).mean(axis=(1, 3, 4))
+    return int(np.count_nonzero(difference <= 25))
+
+
+def detect_backpack(frame, board):
+    """Positive backpack evidence, independent of card absence and input hooks."""
+    if frame is None or board is None:
+        return None
+    from .vision import (_bounded_rect, _calibrated_backpack_slots, backpack_panel_evidence,
+                         BACKPACK_PANEL_MIN_DARK85, BACKPACK_PANEL_MIN_FP_MEAN)
+    # Normalize using the measured board; fixed screen/window dimensions do not
+    # participate. Slot detection uses the same tested evidence as board vision.
+    scale = 420/max(1, board.w)
+    small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    b = Rect(*(round(v*scale) for v in (board.x, board.y, board.w, board.h)))
+    h, w = small.shape[:2]
+    x = b.right-b.w*.06
+    panel = _bounded_rect(x, b.y+b.h*.29, w-b.w*.06-x, b.h*.50, w, h)
+    slots = _calibrated_backpack_slots(small, panel)
+    evidence = backpack_panel_evidence(small, panel, slots)
+    if (len(slots) < 8 or evidence["dark85"] < BACKPACK_PANEL_MIN_DARK85
+            or evidence["fp_mean"] < BACKPACK_PANEL_MIN_FP_MEAN):
+        return None
+    return {"slots": len(slots), "dark85": round(evidence["dark85"], 4),
+            "fp_mean": round(evidence["fp_mean"], 4)}
+
+
 class BrushEvidenceService:
     def __init__(self, monitor, *, store=None):
         self.store = store or EvidenceStore()
@@ -675,6 +808,7 @@ class BrushEvidenceService:
         self._board_geometry = None
         self._recovered_samples = set()
         self._recovery_pending = True
+        self._status_written_at = 0.0
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -725,6 +859,7 @@ class BrushEvidenceService:
                   "clicked_at", "confirmed_at",
                   "selection_at", "selection_source", "confirmation_source", "resolved_at",
                   "brush_type", "brush_code", "cards", "next_choice_id",
+                  "transition_evidence",
                   "brush_effect_id_status", "brush_effect_id_source", "brush_effect_table",
                   "paint_observation", "placement", "placement_click")
         choices = [{k:v for k,v in r.items() if k in fields}
@@ -739,6 +874,24 @@ class BrushEvidenceService:
                 "input": self.monitor.diagnostics(),
                 "click_handling": dict(self.tracker.click_diagnostics),
                 "error": self.last_error or self.store.last_error}
+
+    def _publish_status(self, ts):
+        if ts-self._status_written_at < 2:
+            return
+        with self.tracker.lock:
+            status = {"ts": ts, "session": self.session, "error": self.last_error,
+                      "input": self.monitor.diagnostics(),
+                      "click_handling": dict(self.tracker.click_diagnostics),
+                      "active_choice_id": self.tracker.active,
+                      "window_geometry": self.tracker.geometry,
+                      "confirm_rect": _rect(self.tracker.confirm),
+                      "suspended": self.tracker.suspended}
+        with self.store.lock:
+            self.store.root.mkdir(parents=True, exist_ok=True)
+            temp = self.store.root / "status.tmp"
+            temp.write_text(json.dumps(status, ensure_ascii=False, indent=2), encoding="utf8")
+            temp.replace(self.store.root / "status.json")
+        self._status_written_at = ts
 
     def _sample(self):
         from .capture import find_capture_window, capture_screen, physical_pixel_coordinates
@@ -780,6 +933,11 @@ class BrushEvidenceService:
                 self._accept_sample(frame, found, geometry, ts, session, clicks, board=board)
             except Exception as exc:
                 self.last_error = f"capture:{type(exc).__name__}:{exc}"
+            finally:
+                try:
+                    self._publish_status(time.time())
+                except OSError as exc:
+                    self.last_error = f"status:{type(exc).__name__}:{exc}"
             self.stop_event.wait(max(.01, .12-(time.monotonic()-started)))
 
     def _accept_sample(self, frame, found, geometry, ts, session, clicks, *, board=None):
@@ -816,11 +974,13 @@ class BrushEvidenceService:
                     self.tracker.board_click(session, self._board, click.ts, x, y)
             if not found:
                 self.tracker.absent(ts)
+                self.tracker.observe_backpack(detect_backpack(frame, board), frame, board, geometry, session, ts)
                 return
             _, rects, confirm = found
             if cards is None:
                 cards = tuple(frame[r.y:r.bottom, r.x:r.right].copy() for r in rects)
             key, retain = preobserved or self.tracker.observe(cards, rects, confirm, geometry=geometry, session=session, ts=ts)
+            self.tracker.observe_board(frame, board, geometry, ts)
             if retain:
                 images = [self.store.save_crop(card) for card in cards]
                 self.tracker.reading(key, [], {"captured_at": ts, "images": images, "ocr_pending": True})

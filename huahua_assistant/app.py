@@ -876,9 +876,9 @@ class HuahuaApp(tk.Tk):
                                   "id_only_requires_verified_accuracy": "笔触待准确率核验"}.get(error, "笔触记录需检查")
             monitor = getattr(self, "mouse_click_monitor", None)
             if monitor is not None and monitor.warning:
-                text += " · " + {"input_low_integrity": "笔触点击受限，请双击启动.bat重开工具",
+                text += " · " + {"input_low_integrity": "点击通道受限，笔触使用画面确认",
                                   "input_hook_failed": "鼠标钩子失败，正用备用点击检测"}[monitor.warning]
-                level = "error" if monitor.warning == "input_low_integrity" else "waiting"
+                level = "waiting"
             self.record_var.set(text)
             self.record_level = level
             if self.record_label is not None:

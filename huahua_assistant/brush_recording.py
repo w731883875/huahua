@@ -44,7 +44,10 @@ def recognizer_revision():
         import marshal
         source = marshal.dumps((_match.__wrapped__.__code__, read_card.__code__, detect_cards.__code__,
                                 selected_card.__code__, detect_backpack.__code__,
-                                _same_card_text.__code__, ChoiceTracker._resolve.__code__,
+                                _same_card_text.__code__, _faded_card_text.__code__,
+                                _selection_conflicts.__code__, _card_brush_type.__code__,
+                                ChoiceTracker.observe.__code__, ChoiceTracker.reading.__code__,
+                                ChoiceTracker._resolve_previous.__code__, ChoiceTracker._resolve.__code__,
                                 ChoiceTracker.observe_backpack.__code__, ChoiceTracker._confirm_from_paint.__code__,
                                 ChoiceTracker.observe_game_log.__code__, ChoiceTracker.observe_logged_transition.__code__,
                                 paint_icon_signature.__code__, same_paint_icon.__code__))
@@ -73,7 +76,9 @@ def _match(text):
     for name, alias in _affix_catalog_index():
         alias = _clean(alias)
         # Do not infer a missing number/direction from a near-identical effect.
-        tokens = r"\d+|横向|纵向|相邻|全图|斜对角|对角斜向|阻挡|虚空|随机|最近|怪物|玩法"
+        # Keep an orphan 向 too: a clipped 横向/纵向 must not become the
+        # otherwise similar, direction-free nearest-block effect (3005).
+        tokens = r"\d+|横向|纵向|相邻|全图|斜对角|对角斜向|阻挡|虚空|随机|最近|怪物|玩法|向"
         if sorted(re.findall(tokens, alias)) != sorted(re.findall(tokens, text)):
             continue
         ranks[name] = max(ranks.get(name, 0.0), dice_similarity(alias, text))
@@ -319,6 +324,31 @@ def _same_card_text(left, right):
     return False
 
 
+def _faded_card_text(before, after):
+    """Both text regions vanished; surviving card borders are not a new offer."""
+    return (before is not None and len(before) == len(after) == 2
+            and all(float((old > 75).mean()) >= .015
+                    and float((new > 75).mean()) < .005
+                    and float(new.std()) < max(8., float(old.std())*.25)
+                    for old, new in zip(before, after)))
+
+
+def _card_brush_type(card):
+    if not card or not card.get("name"):
+        return None
+    if card.get("stage") == "direction":
+        return card["name"]
+    rule = resolve_affix(card["name"])
+    return rule.brush_type.value if rule is not None else None
+
+
+def _selection_conflicts(record):
+    # Legacy records only have the global flag; keep their conservative meaning.
+    slots = record.get("ocr_conflict_slots")
+    return (bool(record.get("ocr_conflict")) if slots is None
+            else record.get("selected_index") in slots)
+
+
 class ChoiceTracker:
     """Selection state machine; independent of OCR latency and board stabilization."""
     def __init__(self, store):
@@ -350,6 +380,16 @@ class ChoiceTracker:
         signature = _signatures(cards)
         with self.lock:
             previous = self.records.get(self.active)
+            if (previous and previous["session"] == session and geometry == self.geometry
+                    and not self.suspended and len(rects) == len(self.rects) == 2
+                    and all(abs(r.x-old.x) <= old.w*.05 and abs(r.y-old.y) <= old.h*.4
+                            and .9 <= r.w/max(1, old.w) <= 1.1 for r, old in zip(rects, self.rects))
+                    and _faded_card_text(self.signature, signature)):
+                # Confirmation first removes the words, then the card frames.
+                # Preserve the last readable selection until actual closure or
+                # genuinely new text; fading alone never confirms anything.
+                self._confirmation_check(previous, "panel", "text_faded_waiting_for_close", ts)
+                return self.active, False
             # A texture edge inside the card can occasionally replace its left
             # border, clipping 1/4 of both cards while the right border stays put.
             # Do not create a new offer or overwrite its text with that fragment.
@@ -506,6 +546,12 @@ class ChoiceTracker:
                 previous = record["cards"][index]
                 if previous and previous.get("name") and card.get("name") != previous["name"]:
                     if card.get("name"):
+                        slots = record.get("ocr_conflict_slots", range(len(record["cards"]))
+                                           if record.get("ocr_conflict") else [])
+                        record["ocr_conflict_slots"] = sorted(set(slots) | {index})
+                        record["ocr_category_conflict"] = bool(record.get("ocr_category_conflict", record.get("ocr_conflict", False))
+                            or previous.get("stage") != card.get("stage")
+                            or _card_brush_type(previous) != _card_brush_type(card))
                         record["ocr_conflict"] = True
                 if card.get("name") or previous is None:
                     record["cards"][index] = card
@@ -534,7 +580,8 @@ class ChoiceTracker:
             self._resolve(previous)
             self._write(previous)
         if (not previous or previous.get("stage") != "direction"
-                or next_record.get("stage") != "effect" or next_record.get("ocr_conflict")
+                or next_record.get("stage") != "effect"
+                or next_record.get("ocr_category_conflict", next_record.get("ocr_conflict", False))
                 or previous.get("close_reason") != "cards_changed"):
             return
         rules = [resolve_affix(c.get("name")) for c in next_record["cards"] if c and c.get("name")]
@@ -636,7 +683,7 @@ class ChoiceTracker:
                 reason = "no_timely_panel_close"
             elif same_cells < 28:
                 reason = "board_changed_or_unread"
-            elif (record.get("selected_index") != pending[2] or record.get("ocr_conflict")
+            elif (record.get("selected_index") != pending[2] or _selection_conflicts(record)
                   or (record.get("selection_at") or 0) > pending[1]):
                 reason = "selection_missing_or_conflicting"
             if reason:
@@ -726,7 +773,7 @@ class ChoiceTracker:
         index = record["selected_index"]
         if (index is None or record["confirmed_at"] is None
                 or not 0 <= record["closed_at"] - record["confirmed_at"] <= 5
-                or record.get("ocr_conflict")
+                or _selection_conflicts(record)
                 or record.get("close_reason") not in {"panel_closed", "cards_changed"}):
             return
         card = record["cards"][index]
@@ -863,7 +910,7 @@ class ChoiceTracker:
         same_cells = matching_board_cells(self.board_signature, board_fingerprint(frame, snapshot.board_rect))
         valid = (
             self.active is None and not self.suspended and record.get("status") != "confirmed"
-            and record.get("close_reason") == "panel_closed" and not record.get("ocr_conflict")
+            and record.get("close_reason") == "panel_closed" and not _selection_conflicts(record)
             and 0 <= ts-record["closed_at"] <= 5 and 0 <= ts-self.last_seen <= 5
             and geometry is not None and geometry == getattr(self, "board_geometry", None)
             and same_cells >= 28 and icon_matches
@@ -1116,6 +1163,7 @@ class BrushEvidenceService:
                   "selection_at", "selection_source", "confirmation_source", "resolved_at",
                   "brush_type", "brush_code", "cards", "next_choice_id",
                   "transition_evidence", "game_log_confirmation", "confirmation_checks",
+                  "ocr_conflict", "ocr_conflict_slots", "ocr_category_conflict",
                   "brush_effect_id_status", "brush_effect_id_source", "brush_effect_table",
                   "paint_observation", "placement", "placement_click")
         choices = [{k:v for k,v in r.items() if k in fields}
@@ -1242,7 +1290,8 @@ class BrushEvidenceService:
             if cards is None:
                 cards = tuple(frame[r.y:r.bottom, r.x:r.right].copy() for r in rects)
             key, retain = preobserved or self.tracker.observe(cards, rects, confirm, geometry=geometry, session=session, ts=ts)
-            self.tracker.observe_board(frame, board, geometry, ts)
+            if self.tracker.last_seen == ts:
+                self.tracker.observe_board(frame, board, geometry, ts)
             if retain:
                 images = [self.store.save_crop(card) for card in cards]
                 self.tracker.reading(key, [], {"captured_at": ts, "images": images, "ocr_pending": True})

@@ -1,0 +1,328 @@
+{
+  "records": [
+    {
+      "choice_id": "5d3f50447631476f96930261bbeee419",
+      "session": "20261129-000425-be40fd",
+      "observed_at": 1795881871.3719854,
+      "closed_at": 1795881874.62136,
+      "close_reason": "cards_changed",
+      "selected_index": 1,
+      "selection_at": 1795881871.5841951,
+      "cards": [
+        {
+          "name": "transform",
+          "stage": "direction",
+          "score": 1.0,
+          "margin": 0.0,
+          "canonical_affix_id": null,
+          "brush_effect_id": null,
+          "brush_effect_ids": [],
+          "brush_effect_id_status": "unknown",
+          "brush_effect_id_source": null,
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "spread",
+          "stage": "direction",
+          "score": 1.0,
+          "margin": 0.0,
+          "canonical_affix_id": null,
+          "brush_effect_id": null,
+          "brush_effect_ids": [],
+          "brush_effect_id_status": "unknown",
+          "brush_effect_id_source": null,
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "samples": [
+        {
+          "captured_at": 1795881871.3719854,
+          "images": [
+            "offer_0_sample_0_card_0.webp",
+            "offer_0_sample_0_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "〖 转 锋 〗 转 变 调 色 目 标 和 效 果"
+              ]
+            ],
+            [
+              [
+                "〖 扩 散 〗 对 特 殊 地 块 产 生 作 用"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1795881871.7765732,
+          "images": [
+            "offer_0_sample_1_card_0.webp",
+            "offer_0_sample_1_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "〖 转 锋 〗 转 变 调 色 目 标 和 效 果"
+              ]
+            ],
+            [
+              [
+                "〖 扩 散 〗 对 特 殊 地 块 产 生 作 用"
+              ]
+            ]
+          ]
+        }
+      ],
+      "visual_selection": {
+        "index": 1,
+        "ts": 1795881874.4156837,
+        "source": "three_edge_selection_frame"
+      }
+    },
+    {
+      "choice_id": "0cbbf6a5348141e7809a5d3ab9dcfef3",
+      "session": "20261129-000425-be40fd",
+      "observed_at": 1795881874.62136,
+      "closed_at": 1795881875.6757321,
+      "close_reason": "panel_closed",
+      "selected_index": null,
+      "selection_at": null,
+      "cards": [
+        {
+          "name": "将横向范围中最近1个阻挡地块转变为空白地块",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.clear_scope.blocked.horizontal.random_1",
+          "brush_effect_id": 3002,
+          "brush_effect_ids": [
+            3002
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "当前颜料可放置在虚空地块但失去自身内容",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.place_on.void.lose_self",
+          "brush_effect_id": 3012,
+          "brush_effect_ids": [
+            3012
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "samples": [
+        {
+          "captured_at": 1795881874.62136,
+          "images": [
+            "offer_1_sample_0_card_0.webp",
+            "offer_1_sample_0_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地 块"
+              ]
+            ],
+            [
+              [
+                "置 于 虚 空 地 块 中 ， 但 会 失 去 自 身 内 容"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1795881875.1257958,
+          "images": [
+            "offer_1_sample_1_card_0.webp",
+            "offer_1_sample_1_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "将 横 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地 块"
+              ]
+            ],
+            [
+              [
+                "可 放 置 于 虚 空 地 块 中 ， 但 会 失 去 自 身 内 容"
+              ]
+            ]
+          ]
+        }
+      ],
+      "visual_selection": null
+    },
+    {
+      "choice_id": "7d52867e777a41e08dd1a6bef6a06a95",
+      "session": "20261129-000425-be40fd",
+      "observed_at": 1795881877.069286,
+      "closed_at": 1795881878.0943758,
+      "close_reason": "cards_changed",
+      "selected_index": 1,
+      "selection_at": 1795881877.358891,
+      "cards": [
+        {
+          "name": "将横向范围中最近1个阻挡地块转变为空白地块",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.clear_scope.blocked.horizontal.random_1",
+          "brush_effect_id": 3002,
+          "brush_effect_ids": [
+            3002
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "当前颜料可放置在虚空地块但失去自身内容",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.place_on.void.lose_self",
+          "brush_effect_id": 3012,
+          "brush_effect_ids": [
+            3012
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "samples": [
+        {
+          "captured_at": 1795881877.069286,
+          "images": [
+            "offer_2_sample_0_card_0.webp",
+            "offer_2_sample_0_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "将 横 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地 块"
+              ]
+            ],
+            [
+              [
+                "可 放 置 于 虚 空 地 块 中 ， 但 会 失 去 自 身 内 容"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1795881877.5982172,
+          "images": [
+            "offer_2_sample_1_card_0.webp",
+            "offer_2_sample_1_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "将 横 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地 块"
+              ]
+            ],
+            [
+              [
+                "可 放 置 于 虚 空 地 块 中 ， 但 会 失 去 自 身 内 容"
+              ]
+            ]
+          ]
+        }
+      ],
+      "visual_selection": {
+        "index": 1,
+        "ts": 1795881877.8838687,
+        "source": "three_edge_selection_frame"
+      }
+    },
+    {
+      "choice_id": "db58636ecbed4d83a5ea8c1e6f190a1a",
+      "session": "20261129-000425-be40fd",
+      "observed_at": 1795881878.0943758,
+      "closed_at": 1795881878.3670259,
+      "close_reason": "panel_closed",
+      "selected_index": null,
+      "selection_at": null,
+      "cards": [
+        {
+          "name": null,
+          "stage": "unknown",
+          "score": 0.0,
+          "margin": 0.0,
+          "canonical_affix_id": null,
+          "brush_effect_id": null,
+          "brush_effect_ids": [],
+          "brush_effect_id_status": "unknown",
+          "brush_effect_id_source": null,
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": null,
+          "stage": "unknown",
+          "score": 0.0,
+          "margin": 0.0,
+          "canonical_affix_id": null,
+          "brush_effect_id": null,
+          "brush_effect_ids": [],
+          "brush_effect_id_status": "unknown",
+          "brush_effect_id_source": null,
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "samples": [
+        {
+          "captured_at": 1795881878.0943758,
+          "images": [
+            "offer_3_sample_0_card_0.webp",
+            "offer_3_sample_0_card_1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [],
+              [],
+              []
+            ],
+            [
+              [],
+              [],
+              []
+            ]
+          ]
+        }
+      ],
+      "visual_selection": null
+    }
+  ],
+  "events": [
+    {
+      "auto_follow": true,
+      "captures": true,
+      "game_time": "2026-11-29T00:04:34.412000+08:00",
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "received_at": 1795881874.6992705
+    },
+    {
+      "auto_follow": true,
+      "captures": true,
+      "game_time": "2026-11-29T00:04:37.972000+08:00",
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "received_at": 1795881878.2179062
+    }
+  ],
+  "note": "Original retained crops, OCR attempts, and event times. Board and post-close frames are synthetic in regression tests; original records are unchanged."
+}

@@ -1,0 +1,496 @@
+[
+  {
+    "offer": 0,
+    "sample": 0,
+    "slot": 0,
+    "result": {
+      "name": "自身提升1级",
+      "stage": "effect",
+      "score": 0.9412,
+      "margin": 0.5201,
+      "canonical_affix_id": "stack.upgrade_self.lv1",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        2001,
+        4006
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "卩 身 等 级 提 升 1 级"
+      ],
+      [
+        "使 身 等 级 提 升 1 级"
+      ]
+    ],
+    "seconds": 2.14
+  },
+  {
+    "offer": 0,
+    "sample": 0,
+    "slot": 1,
+    "result": {
+      "name": "全图和自身相同的颜料提升2级",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.upgrade_global.same_paint.lv2",
+      "brush_effect_id": 2015,
+      "brush_effect_ids": [
+        2015
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 全 囗 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 全 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ]
+    ],
+    "seconds": 0.297
+  },
+  {
+    "offer": 0,
+    "sample": 1,
+    "slot": 0,
+    "result": {
+      "name": "自身提升1级",
+      "stage": "effect",
+      "score": 0.9412,
+      "margin": 0.5201,
+      "canonical_affix_id": "stack.upgrade_self.lv1",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        2001,
+        4006
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "使",
+        "卩 身 等 级 提 升 1 级"
+      ],
+      [
+        "使 身 等 级 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.125
+  },
+  {
+    "offer": 0,
+    "sample": 1,
+    "slot": 1,
+    "result": {
+      "name": "全图和自身相同的颜料提升2级",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.upgrade_global.same_paint.lv2",
+      "brush_effect_id": 2015,
+      "brush_effect_ids": [
+        2015
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 牟 囗 中 与 自 身 内 容 相 同",
+        "的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 曰 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 全 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ]
+    ],
+    "seconds": 0.25
+  },
+  {
+    "offer": 1,
+    "sample": 0,
+    "slot": 0,
+    "result": {
+      "name": "自身提升1级",
+      "stage": "effect",
+      "score": 0.9412,
+      "margin": 0.5201,
+      "canonical_affix_id": "stack.upgrade_self.lv1",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        2001,
+        4006
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "使 卑 身 等 级 提 升 1 级"
+      ],
+      [
+        "使 身 等 级 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.125
+  },
+  {
+    "offer": 1,
+    "sample": 0,
+    "slot": 1,
+    "result": {
+      "name": "范围内随机1个颜料提升1级",
+      "stage": "effect",
+      "score": 0.973,
+      "margin": 0.973,
+      "canonical_affix_id": "stack.upgrade_scope.random_1.lv1",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        2004,
+        4007
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "作 用 范 田 内 的 随 机 1 个 颜 料 额 外 提 升 1 级",
+        "对"
+      ],
+      [
+        "对 用 范 围 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.156
+  },
+  {
+    "offer": 1,
+    "sample": 1,
+    "slot": 0,
+    "result": {
+      "name": "自身提升1级",
+      "stage": "effect",
+      "score": 0.9412,
+      "margin": 0.5201,
+      "canonical_affix_id": "stack.upgrade_self.lv1",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        2001,
+        4006
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "卯 身 等 级 提 升 1 级"
+      ],
+      [
+        "使 身 等 级 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.141
+  },
+  {
+    "offer": 1,
+    "sample": 1,
+    "slot": 1,
+    "result": {
+      "name": "范围内随机1个颜料提升1级",
+      "stage": "effect",
+      "score": 0.9474,
+      "margin": 0.9474,
+      "canonical_affix_id": "stack.upgrade_scope.random_1.lv1",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        2004,
+        4007
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 作 用 范 田 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.062
+  },
+  {
+    "offer": 2,
+    "sample": 0,
+    "slot": 0,
+    "result": {
+      "name": "范围内随机2个颜料提升1级",
+      "stage": "effect",
+      "score": 0.973,
+      "margin": 0.973,
+      "canonical_affix_id": "stack.upgrade_scope.random_2.lv1",
+      "brush_effect_id": 2005,
+      "brush_effect_ids": [
+        2005
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "作 用 范 围 内 的 随 机 2 个 颜 料 额 外 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.094
+  },
+  {
+    "offer": 2,
+    "sample": 0,
+    "slot": 1,
+    "result": {
+      "name": null,
+      "stage": "unknown",
+      "score": 0.0,
+      "margin": 0.0,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 牟 囗 中 与 自 身 内 容 相 同",
+        "的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "对 全 0 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "对 全 0 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.344
+  },
+  {
+    "offer": 2,
+    "sample": 1,
+    "slot": 0,
+    "result": {
+      "name": "范围内随机2个颜料提升1级",
+      "stage": "effect",
+      "score": 0.973,
+      "margin": 0.973,
+      "canonical_affix_id": "stack.upgrade_scope.random_2.lv1",
+      "brush_effect_id": 2005,
+      "brush_effect_ids": [
+        2005
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 用 范 围 内 的 随 机 2 个 颜 料 额 外 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.047
+  },
+  {
+    "offer": 2,
+    "sample": 1,
+    "slot": 1,
+    "result": {
+      "name": "全图和自身相同的颜料提升1级",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.upgrade_global.same_paint.lv1",
+      "brush_effect_id": 2014,
+      "brush_effect_ids": [
+        2014
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 牟 囗 中 与 自 身 内 容 相 同",
+        "的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "对 · 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "》 · · 对 · 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ],
+      [
+        "对 全 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 1 级"
+      ]
+    ],
+    "seconds": 0.235
+  },
+  {
+    "offer": 3,
+    "sample": 0,
+    "slot": 0,
+    "result": {
+      "name": "范围内颜料变成随机类型颜料",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.randomize_scope.any",
+      "brush_effect_id": 2009,
+      "brush_effect_ids": [
+        2009
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "将 作 用 范 围 内 的 颜 料 转 变 为 同 等 级 的",
+        "随 机 颜 料"
+      ]
+    ],
+    "seconds": 0.078
+  },
+  {
+    "offer": 3,
+    "sample": 0,
+    "slot": 1,
+    "result": {
+      "name": "全图和自身相同的颜料提升2级",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.upgrade_global.same_paint.lv2",
+      "brush_effect_id": 2015,
+      "brush_effect_ids": [
+        2015
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 全 囗 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "》 。 对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 全 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ]
+    ],
+    "seconds": 0.219
+  },
+  {
+    "offer": 3,
+    "sample": 1,
+    "slot": 0,
+    "result": {
+      "name": "范围内颜料变成随机类型颜料",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.randomize_scope.any",
+      "brush_effect_id": 2009,
+      "brush_effect_ids": [
+        2009
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "将 作 用 范 围 内 的 颜 料 转 变 为 同 等 级 的",
+        "随 机 颜 料"
+      ]
+    ],
+    "seconds": 0.062
+  },
+  {
+    "offer": 3,
+    "sample": 1,
+    "slot": 1,
+    "result": {
+      "name": "全图和自身相同的颜料提升2级",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "stack.upgrade_global.same_paint.lv2",
+      "brush_effect_id": 2015,
+      "brush_effect_ids": [
+        2015
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    "attempts": [
+      [
+        "对 牟 囗 中 与 自 身 内 容 相 同",
+        "的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ],
+      [
+        "对 全 图 中 与 自 身 内 容 相 同 的 颜 料 额 外 提 升 2 级"
+      ]
+    ],
+    "seconds": 0.281
+  }
+]

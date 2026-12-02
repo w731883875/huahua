@@ -47,6 +47,10 @@ Write-Host ''
 # -u 关闭缓冲，日志文件才是实时的（否则崩了就丢最后一段）
 & $python -u (Join-Path $root 'run_app.py') 2>&1 | Tee-Object -FilePath $log -Append
 $code = $LASTEXITCODE
+# Persist the exit result too; Write-Host below only survives while the console
+# is open. A forcibly closed console may still interrupt this final write.
+"[华华助手] 退出于 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  exit_code=$code" |
+    Add-Content -LiteralPath $log -Encoding utf8
 
 Write-Host ''
 Write-Host '========================================================'

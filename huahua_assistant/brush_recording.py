@@ -43,7 +43,8 @@ def recognizer_revision():
     except OSError:  # Frozen executable has no loose source file.
         import marshal
         source = marshal.dumps((_match.__wrapped__.__code__, read_card.__code__, detect_cards.__code__,
-                                selected_card.__code__, detect_backpack.__code__,
+                                selected_card.__code__, detect_backpack.__code__, _card_ocr_variants.__code__,
+                                _selection_precedes_event.__code__, ChoiceTracker._board_comparison.__code__,
                                 _same_card_text.__code__, _faded_card_text.__code__,
                                 _selection_conflicts.__code__, _card_brush_type.__code__,
                                 ChoiceTracker.observe.__code__, ChoiceTracker.reading.__code__,
@@ -98,13 +99,26 @@ def match_card(lines):
     return dict(_match("".join(lines or ())))
 
 
-def read_card(card):
+def _card_ocr_variants(card):
     crop = card[:, round(card.shape[1]*.14):round(card.shape[1]*.98)]
     scale = min(4., 2200/max(crop.shape[:2]))
     value = cv2.cvtColor(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[:, :, 2], cv2.COLOR_GRAY2BGR)
-    variants = [(crop, scale), (value, scale), (value, min(3., scale))]
+    yield from ((crop, scale), (value, scale), (value, min(3., scale)))
+    # The cyan icon/background crosses the first characters of long effects.
+    # Remove broad background detail only after the normal variants fail. Work
+    # at a normalized text width so the kernel does not depend on window size.
+    crop = card[:, round(card.shape[1]*.155):round(card.shape[1]*.98)]
+    crop = cv2.resize(crop, (480, max(1, round(crop.shape[0]*480/crop.shape[1]))))
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    detail = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, np.ones((15, 15), np.uint8))
+    detail = cv2.convertScaleAbs(detail, alpha=2)
+    detail = cv2.cvtColor(detail, cv2.COLOR_GRAY2BGR)
+    yield from ((detail, 3.), (detail, 3.5))
+
+
+def read_card(card):
     attempts = []
-    for variant, factor in variants:
+    for variant, factor in _card_ocr_variants(card):
         lines = windows_ocr.recognize_chinese_lines(cv2.resize(
             variant, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC))
         result = match_card(lines)
@@ -349,6 +363,25 @@ def _selection_conflicts(record):
             else record.get("selected_index") in slots)
 
 
+def _selection_precedes_event(record, event_ts):
+    if record.get("selected_index") is None:
+        return False
+    selected_at = record.get("selection_at")
+    if selected_at is None:
+        return False
+    if selected_at <= event_ts:
+        return True
+    visual = record.get("visual_selection") or {}
+    # A click between the first and validating highlight frames is legitimate.
+    # Keep selection_at as the validation time for replay; do not backdate it.
+    return (record.get("selection_source") == "selection_frame"
+            and visual.get("index") == record["selected_index"]
+            and visual.get("validated_at") == selected_at
+            and visual.get("first_seen", float("inf")) <= event_ts
+            and 0 <= selected_at-visual.get("first_seen", 0) <= .5
+            and selected_at-event_ts <= .25)
+
+
 class ChoiceTracker:
     """Selection state machine; independent of OCR latency and board stabilization."""
     def __init__(self, store):
@@ -366,6 +399,8 @@ class ChoiceTracker:
         self.suspended = False
         self.visual_candidate = None
         self.visual_count = 0
+        self.visual_first_seen = None
+        self.visual_validated_at = None
         self.click_diagnostics = {}
         self.board_signature = None
         self.board_rect = None
@@ -430,6 +465,7 @@ class ChoiceTracker:
                     del self.records[oldest]
             if self.geometry != geometry:
                 self.geometry_since = ts
+                self.visual_candidate, self.visual_count = None, 0
             self.geometry, self.rects, self.confirm = geometry, rects, confirm
             self.last_seen, self.missing_at = ts, None
             self.log_transition_candidate = None
@@ -448,11 +484,19 @@ class ChoiceTracker:
 
     def _visual_selection(self, record, cards, ts):
         index = selected_card(cards)
-        self.visual_count = self.visual_count + 1 if index is not None and index == self.visual_candidate else 1
+        continuous = (index is not None and index == self.visual_candidate
+                      and self.visual_count > 0)
+        self.visual_count = self.visual_count + 1 if continuous else 1
+        if not continuous:
+            self.visual_first_seen, self.visual_validated_at = ts, None
         self.visual_candidate = index
         if index is None or self.visual_count < 2 or record.get("confirmed_at") is not None:
             return
-        record["visual_selection"] = {"index": index, "ts": ts, "source": "three_edge_selection_frame"}
+        if self.visual_validated_at is None:
+            self.visual_validated_at = ts
+        record["visual_selection"] = {"index": index, "ts": ts, "source": "three_edge_selection_frame",
+                                      "first_seen": self.visual_first_seen,
+                                      "validated_at": self.visual_validated_at}
         if index != record["selected_index"]:
             record.update(selected_index=index, selection_at=ts, selection_source="selection_frame",
                           clicked_at=None)
@@ -622,6 +666,22 @@ class ChoiceTracker:
             checks[route] = {**value, "ts": ts}
             self._write(record)
 
+    def _board_comparison(self, frame, board):
+        measured = matching_board_cells(self.board_signature, board_fingerprint(frame, board))
+        fixed = 0
+        reference = self.board_rect
+        # With unchanged window geometry, a jittering grid locator must not
+        # compare different screen regions. Still require a nearby detected
+        # board and the same 28/36 appearance threshold; no match is invented.
+        if (reference is not None and board is not None
+                and .9 <= board.w/max(1, reference.w) <= 1.1
+                and .9 <= board.h/max(1, reference.h) <= 1.1
+                and abs(board.x-reference.x) <= reference.w*.18
+                and abs(board.y-reference.y) <= reference.h*.18):
+            fixed = matching_board_cells(self.board_signature, board_fingerprint(frame, reference))
+        return {"matching_board_cells": max(measured, fixed), "measured_cells": measured,
+                "reference_cells": fixed, "reference_rect": _rect(reference), "measured_rect": _rect(board)}
+
     def observe_game_log(self, session, event_ts, received_at, name):
         """Retain a fresh game action signal; it alone never confirms a choice."""
         if name != "S8_HZXY_DrawPaper_Brushwork_Click":
@@ -637,8 +697,7 @@ class ChoiceTracker:
                 reason = "observation_interrupted"
             elif not 0 <= received_at-event_ts <= 3:
                 reason = "stale_game_event"
-            elif (record.get("selected_index") is None
-                  or event_ts < (record.get("selection_at") or float("inf"))):
+            elif not _selection_precedes_event(record, event_ts):
                 reason = "event_before_selection"
             elif not record["observed_at"] <= event_ts <= self.last_seen+1.5:
                 reason = "event_outside_choice"
@@ -657,7 +716,9 @@ class ChoiceTracker:
                 self.log_transition_candidate = None
             self.game_log_confirmation = pending
             record["game_log_confirmation"] = {"name": name, "ts": event_ts, "received_at": received_at,
-                                                "selected_index": record["selected_index"]}
+                                                "selected_index": record["selected_index"],
+                                                "selection_first_seen": (record.get("visual_selection") or {}).get("first_seen"),
+                                                "selection_validated_at": record.get("selection_at")}
             self._confirmation_check(record, "game_log", "awaiting_panel_transition", received_at)
 
     def observe_logged_transition(self, frame, board, geometry, session, ts):
@@ -667,10 +728,12 @@ class ChoiceTracker:
             if pending is None:
                 return
             record = self.records.get(pending[0])
-            if record is None or record.get("status") == "confirmed":
+            if (record is None or record.get("status") == "confirmed"
+                    or record.get("confirmation_source") == "selected_card_and_game_log"):
                 return
             closed = record.get("closed_at") or self.missing_at
-            same_cells = matching_board_cells(self.board_signature, board_fingerprint(frame, board))
+            comparison = self._board_comparison(frame, board)
+            same_cells = comparison["matching_board_cells"]
             reason = None
             if self.suspended or record["session"] != session:
                 reason = "observation_interrupted"
@@ -684,11 +747,12 @@ class ChoiceTracker:
             elif same_cells < 28:
                 reason = "board_changed_or_unread"
             elif (record.get("selected_index") != pending[2] or _selection_conflicts(record)
-                  or (record.get("selection_at") or 0) > pending[1]):
+                  or not _selection_precedes_event(record, pending[1])):
                 reason = "selection_missing_or_conflicting"
             if reason:
                 self.log_transition_candidate = None
-                self._confirmation_check(record, "game_log", reason, ts)
+                self._confirmation_check(record, "game_log", reason, ts,
+                                         **(comparison if reason == "board_changed_or_unread" else {}))
                 return
             candidate = self.log_transition_candidate
             if candidate is None:
@@ -702,7 +766,7 @@ class ChoiceTracker:
             record.update(confirmed_at=record["closed_at"], resolved_at=ts,
                           confirmation_source="selected_card_and_game_log",
                           transition_evidence={"kind": "game_log_and_panel_close", "first_seen": candidate,
-                                               "verified_at": ts, "matching_board_cells": same_cells,
+                                               "verified_at": ts, **comparison,
                                                "game_event_at": pending[1]})
             self._resolve(record)
             self._confirmation_check(record, "game_log", "accepted", ts)

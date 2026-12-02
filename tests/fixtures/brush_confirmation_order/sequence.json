@@ -1,0 +1,624 @@
+{
+  "note": "Original retained crops and record/event times. Full boards, closure pixels and any unretained highlight frames must be explicitly synthetic in tests. Original runtime records unchanged.",
+  "records": [
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "d4230019e2046633",
+      "choice_id": "0de13e1fecf346588ea5973fe6beb497",
+      "session": "20261202-205101-cc3cf9",
+      "observed_at": 1796215879.532371,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          435,
+          574,
+          105
+        ],
+        [
+          1047,
+          553,
+          574,
+          123
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": null,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796215880.7420378,
+      "selection_at": null,
+      "selection_source": null,
+      "previous_choice_id": "dbe64d62a434459b8d384b49cc635f7c",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796215879.532371,
+          "images": [
+            "images/ec13e8897c8001cfbb71f4c8.webp",
+            "images/6f58dd6ef085dd4b721b73a1.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "蒋 对 角 ． 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地"
+              ],
+              [
+                "对 角 斜 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地"
+              ]
+            ],
+            [
+              [
+                "可 放 置 于 阻 挡 地 块 中"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796215880.2856874,
+          "images": [
+            "images/e9ee6418abd9e9105d45ca81.webp",
+            "images/f60823a8ec53a90891f61242.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "、 角 斜 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地"
+              ],
+              [
+                "' 对 角 斜 向 范 围 中 最 近 1 个 阻 挡 地 块 转 变 为 空 白 地"
+              ]
+            ],
+            [
+              [
+                "可 放 置 于 阻 挡 地 块"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "将对角斜向范围中最近1个阻挡地块转变为空白地块",
+          "stage": "effect",
+          "score": 0.9545,
+          "margin": 0.9545,
+          "canonical_affix_id": "spread.clear_scope.blocked.diagonal.random_1",
+          "brush_effect_id": 3004,
+          "brush_effect_ids": [
+            3004
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "当前颜料可放置在阻挡地块",
+          "stage": "effect",
+          "score": 0.9412,
+          "margin": 0.5934,
+          "canonical_affix_id": "spread.place_on.blocked",
+          "brush_effect_id": 3010,
+          "brush_effect_ids": [
+            3010
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": {
+        "subtype": null,
+        "category": "monster",
+        "level": 3,
+        "anchor": null,
+        "canonical_affix_id": "spread.place_on.blocked",
+        "agreement": null,
+        "source": "independent_brush_section",
+        "identity_proven": false,
+        "brush_text": "可放置于阻挡地块中",
+        "ts": 1796215886.2171462
+      },
+      "samples_queued": 2,
+      "confirm_rect": [
+        1411,
+        821,
+        239,
+        60
+      ],
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "game_log": {
+          "reason": "event_before_selection",
+          "ts": 1796215880.87693
+        },
+        "paint_text": {
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796215881.8067236
+        }
+      },
+      "paint_before_choice": {
+        "ts": 1796215880.910107,
+        "category": "monster",
+        "subtype": "英灵",
+        "has_brush_effect": false,
+        "level": 3,
+        "direction": "adjacent",
+        "target_object": "gameplay",
+        "match_required": 3
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "d4230019e2046633",
+      "choice_id": "14cdf6f4701a4c9bb66c572506573124",
+      "session": "20261202-205101-cc3cf9",
+      "observed_at": 1796215918.8178456,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          435,
+          574,
+          108
+        ],
+        [
+          1047,
+          553,
+          574,
+          123
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": 1,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796215920.5540617,
+      "selection_at": 1796215920.22113,
+      "selection_source": "selection_frame",
+      "previous_choice_id": "4693f92a9da843c4a5ff5c36d69df8a4",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796215918.8178456,
+          "images": [
+            "images/83861e31bc8df6cff8f17d45.webp",
+            "images/ce48e3368d07e724b6e93ac7.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "使 阜 身 等 级 提 升 1 级"
+              ],
+              [
+                "《 使 身 等 级 提 升 1 级"
+              ]
+            ],
+            [
+              [
+                "对 作 用 范 围 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796215919.4433575,
+          "images": [
+            "images/5bdc9cd3aa6274c72650eee2.webp",
+            "images/f9be2a96813bacc9206f275c.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "使 阜 身 等 级 提 升 1 级"
+              ],
+              [
+                "《 使 身 等 级 提 升 1 级"
+              ]
+            ],
+            [
+              [
+                "对 作 用 范 田 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "自身提升1级",
+          "stage": "effect",
+          "score": 0.9412,
+          "margin": 0.5201,
+          "canonical_affix_id": "stack.upgrade_self.lv1",
+          "brush_effect_id": null,
+          "brush_effect_ids": [
+            2001,
+            4006
+          ],
+          "brush_effect_id_status": "ambiguous",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "范围内随机1个颜料提升1级",
+          "stage": "effect",
+          "score": 0.9474,
+          "margin": 0.9474,
+          "canonical_affix_id": "stack.upgrade_scope.random_1.lv1",
+          "brush_effect_id": null,
+          "brush_effect_ids": [
+            2004,
+            4007
+          ],
+          "brush_effect_id_status": "ambiguous",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": {
+        "subtype": "赛季",
+        "category": "gameplay",
+        "level": 3,
+        "anchor": null,
+        "canonical_affix_id": "stack.upgrade_scope.random_1.lv1",
+        "agreement": null,
+        "source": "independent_brush_section",
+        "identity_proven": false,
+        "brush_text": "对作用范围内的随机1个颜料额外提升1级",
+        "ts": 1796215927.688586
+      },
+      "samples_queued": 2,
+      "confirm_rect": [
+        1411,
+        821,
+        239,
+        60
+      ],
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "paint_before_choice": {
+        "ts": 1796215920.268955,
+        "category": "gameplay",
+        "subtype": "赛季",
+        "has_brush_effect": false,
+        "level": 3,
+        "direction": "diagonal",
+        "target_object": "gameplay",
+        "match_required": 3
+      },
+      "visual_selection": {
+        "index": 1,
+        "ts": 1796215920.22113,
+        "source": "three_edge_selection_frame",
+        "first_seen": 1796215919.9337838,
+        "validated_at": 1796215920.22113
+      },
+      "confirmation_checks": {
+        "backpack": {
+          "reason": "backpack_not_detected",
+          "ts": 1796215920.5540617
+        },
+        "game_log": {
+          "reason": "no_timely_panel_close",
+          "ts": 1796215925.2309399
+        },
+        "paint_text": {
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796215922.4331043
+        }
+      },
+      "game_log_confirmation": {
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+        "ts": 1796215920.274,
+        "received_at": 1796215921.2118516,
+        "selected_index": 1,
+        "selection_first_seen": 1796215919.9337838,
+        "selection_validated_at": 1796215920.22113
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "d4230019e2046633",
+      "choice_id": "9a8584f2f16746beb98178494132af67",
+      "session": "20261202-205101-cc3cf9",
+      "observed_at": 1796215937.9217384,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          435,
+          574,
+          107
+        ],
+        [
+          1047,
+          553,
+          574,
+          123
+        ]
+      ],
+      "stage": "effect",
+      "status": "confirmed",
+      "selected_index": 1,
+      "clicked_at": null,
+      "confirmed_at": 1796215939.650749,
+      "closed_at": 1796215939.650749,
+      "selection_at": 1796215938.84426,
+      "selection_source": "selection_frame",
+      "previous_choice_id": "b90b9c65919b494cb0082de18db79ec9",
+      "source": "selected_card_and_game_log",
+      "samples": [
+        {
+          "captured_at": 1796215937.9217384,
+          "images": [
+            "images/9d00465466a8d5dd7770b6c0.webp",
+            "images/ad773a735884dda0856cc631.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "自 身 的",
+                "， 内 容 不 变"
+              ],
+              [
+                "> 随 机 转 变 自 身 的 等 级 ， 内 容 不 变"
+              ]
+            ],
+            [
+              [
+                "重 新 获 得 1 个 随 机 调 色 颜 料"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796215938.5216637,
+          "images": [
+            "images/17ecaf8a17ee6c333383e9be.webp",
+            "images/9374f057f3ae9505bb173ba3.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "自 身 的",
+                "， 内 容 不 变"
+              ],
+              [
+                "随 机 转 自 身 的 等 级 ， 内 容 不 变"
+              ]
+            ],
+            [
+              [
+                "重 新 获 得 1 个 随 机 调 色 颜 料"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "当前颜料等级随机改变",
+          "stage": "effect",
+          "score": 0.96,
+          "margin": 0.16,
+          "canonical_affix_id": "transform.current_level.random",
+          "brush_effect_id": null,
+          "brush_effect_ids": [
+            1008,
+            4005
+          ],
+          "brush_effect_id_status": "ambiguous",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "重新获得一个随机初始颜料",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "transform.current_rule.reroll",
+          "brush_effect_id": null,
+          "brush_effect_ids": [
+            1009,
+            4004
+          ],
+          "brush_effect_id_status": "ambiguous",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": null,
+      "samples_queued": 2,
+      "confirm_rect": [
+        1411,
+        821,
+        239,
+        60
+      ],
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": "transform.current_rule.reroll",
+      "brush_effect_id": null,
+      "brush_effect_ids": [
+        1009,
+        4004
+      ],
+      "brush_effect_id_status": "ambiguous",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": "重新获得一个随机初始颜料",
+      "brush_type": null,
+      "brush_code": null,
+      "paint_before_choice": {
+        "ts": 1796215939.1880867,
+        "category": "gameplay",
+        "subtype": "赛季",
+        "has_brush_effect": false,
+        "level": 3,
+        "direction": "vertical",
+        "target_object": "monster",
+        "match_required": 3
+      },
+      "visual_selection": {
+        "index": 1,
+        "ts": 1796215939.3650284,
+        "source": "three_edge_selection_frame",
+        "first_seen": 1796215938.5216637,
+        "validated_at": 1796215938.84426
+      },
+      "game_log_confirmation": {
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+        "ts": 1796215939.352,
+        "received_at": 1796215939.528749,
+        "selected_index": 1,
+        "selection_first_seen": 1796215938.5216637,
+        "selection_validated_at": 1796215938.84426
+      },
+      "confirmation_checks": {
+        "game_log": {
+          "reason": "accepted",
+          "ts": 1796215940.0246236
+        },
+        "backpack": {
+          "reason": "backpack_not_detected",
+          "ts": 1796215939.650749
+        }
+      },
+      "close_reason": "panel_closed",
+      "resolved_at": 1796215940.0246236,
+      "confirmation_source": "selected_card_and_game_log",
+      "transition_evidence": {
+        "kind": "game_log_and_panel_close",
+        "first_seen": 1796215939.650749,
+        "verified_at": 1796215940.0246236,
+        "matching_board_cells": 36,
+        "measured_cells": 36,
+        "reference_cells": 36,
+        "reference_rect": [
+          333,
+          252,
+          628,
+          631
+        ],
+        "measured_rect": [
+          333,
+          252,
+          628,
+          631
+        ],
+        "game_event_at": 1796215939.352
+      }
+    }
+  ],
+  "events": [
+    {
+      "event": "game_log_event",
+      "payload": {
+        "auto_follow": true,
+        "captures": true,
+        "game_time": "2026-12-02T20:51:19.097000+08:00",
+        "kind": "brush_click",
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+      },
+      "source": "game_log",
+      "ts": 1796215879.2939038
+    },
+    {
+      "event": "game_log_event",
+      "payload": {
+        "auto_follow": true,
+        "captures": true,
+        "game_time": "2026-12-02T20:51:20.441000+08:00",
+        "kind": "brush_click",
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+      },
+      "source": "game_log",
+      "ts": 1796215880.8753426
+    },
+    {
+      "event": "game_log_event",
+      "payload": {
+        "auto_follow": true,
+        "captures": true,
+        "game_time": "2026-12-02T20:51:58.410000+08:00",
+        "kind": "brush_click",
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+      },
+      "source": "game_log",
+      "ts": 1796215918.7096567
+    },
+    {
+      "event": "game_log_event",
+      "payload": {
+        "auto_follow": true,
+        "captures": true,
+        "game_time": "2026-12-02T20:52:00.274000+08:00",
+        "kind": "brush_click",
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+      },
+      "source": "game_log",
+      "ts": 1796215921.2088587
+    },
+    {
+      "event": "game_log_event",
+      "payload": {
+        "auto_follow": true,
+        "captures": true,
+        "game_time": "2026-12-02T20:52:17.439000+08:00",
+        "kind": "brush_click",
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+      },
+      "source": "game_log",
+      "ts": 1796215937.6885004
+    },
+    {
+      "event": "game_log_event",
+      "payload": {
+        "auto_follow": true,
+        "captures": true,
+        "game_time": "2026-12-02T20:52:19.352000+08:00",
+        "kind": "brush_click",
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click"
+      },
+      "source": "game_log",
+      "ts": 1796215939.5267408
+    }
+  ]
+}

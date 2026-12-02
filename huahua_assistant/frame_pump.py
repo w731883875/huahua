@@ -198,6 +198,7 @@ class FramePump:
             capture_started_at = time.perf_counter()
             capture = self._capture_func()
             captured_at = time.monotonic()
+            capture = replace(capture, captured_wall_time=time.time())
             capture_elapsed = time.perf_counter() - capture_started_at
             frame = capture.image
             if self._geometry_probe is not None and capture.window is not None and min(frame.shape[:2]) >= 100:

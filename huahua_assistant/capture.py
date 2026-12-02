@@ -113,6 +113,8 @@ class CaptureResult:
     source: str
     window: WindowInfo | None = None
     timings: dict[str, float] | None = None
+    # Wall-clock acquisition time, before analysis/OCR; used for log alignment.
+    captured_wall_time: float | None = None
 
     @property
     def kind(self) -> str:

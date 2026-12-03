@@ -225,6 +225,13 @@ class FramePump:
             analysis_started_at = time.perf_counter()
             scene = self._analyze_func(frame)
             analysis_elapsed = time.perf_counter() - analysis_started_at
+            if self._stop_event.is_set():
+                # A replaced pump may finish its old analysis after stop's
+                # bounded join. It must not write that stale frame/session.
+                return FramePumpResult(sequence=self._sequence, capture=capture,
+                                       frame_shape=frame.shape, scene=None, snapshot=None,
+                                       elapsed=time.perf_counter()-started_at,
+                                       perf={"cancelled": True}, captured_at=captured_at)
             if self._needs_full_refresh():
                 full_started_at = time.perf_counter()
                 scene = self._full_analyze_func(frame)
@@ -235,7 +242,7 @@ class FramePump:
                 if not same_window_geometry(before, current):
                     return self._geometry_pending(capture, started_at, captured_at)
             snapshot = snapshot_from_scene(scene, self._model_state())
-            if self._record_func is not None:
+            if self._record_func is not None and not self._stop_event.is_set():
                 record_started_at = time.perf_counter()
                 record_result = self._record_func(snapshot, capture)
                 record_elapsed = time.perf_counter() - record_started_at

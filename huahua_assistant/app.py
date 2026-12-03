@@ -2460,6 +2460,7 @@ class HuahuaApp(tk.Tk):
         self.manual_correction_applied = False
         previous_state = self.current_state
         scene = self._stabilize_scene(scene)
+        self.current_scene = scene
         self.current_state = state_from_observation(
             scene.board, scene.current_paint, backpack, previous=previous_state
         )
@@ -2473,7 +2474,6 @@ class HuahuaApp(tk.Tk):
         )
         self._record_scene_observation(scene, backpack, quality, self.last_rule_anomalies)
         self.current_state = _state_for_visible_brush_panel(self.current_state, scene.brush_options)
-        self._maybe_autosave_full_board(scene)
         self._clear_brush_choice()
         self._apply_detected_brush_options(scene.brush_options)
         recommendation_started_at = time.perf_counter()
@@ -2505,6 +2505,7 @@ class HuahuaApp(tk.Tk):
             recommendations=self.recommendations,
         )
         auto_saved = self._auto_record_real_trajectory(scene, backpack)
+        self._maybe_autosave_full_board(scene)
         rect = board.rect
         self.board_var.set(f"棋盘：x={rect.x} y={rect.y} size={rect.w} 置信={board.score:.2f}")
         status = f"来源：{capture_source}。{elapsed:.2f}s。调试图已保存：{debug_path}"
@@ -2639,7 +2640,6 @@ class HuahuaApp(tk.Tk):
             if current_rule_is_pending(previous_state) and not current_rule_is_pending(state):
                 self._clear_brush_choice()
         self.current_state = state
-        self._maybe_autosave_full_board(scene)
         self._update_level_reconcile(previous_state)
         self.manual_correction_applied = False
         self.last_capture_quality = None
@@ -2683,6 +2683,7 @@ class HuahuaApp(tk.Tk):
             capture_source=capture_source,
             recording_evidence=recording_evidence,
         )
+        self._maybe_autosave_full_board(scene)
         high_value_notice = self._record_high_value_seen(
             scene,
             self.current_state,
@@ -2714,7 +2715,7 @@ class HuahuaApp(tk.Tk):
         settlement_note = self._detect_settlement_candidate(scene, self.current_state) if quick_quality["ok"] else None
         if settlement_note:
             status += f" {settlement_note}"
-            if auto and not self.real_session_finished:
+            if auto and not self.real_session_finished and not self.board_reached_full:
                 saved, score = self._finish_real_session_internal(reason="auto_settlement")
                 if saved:
                     status += f" 自动结束本局，内部评分={score:.0f}，已保存。"
@@ -2943,10 +2944,22 @@ class HuahuaApp(tk.Tk):
         """
         if not self.board_reached_full or self.board_full_autosave_attempted:
             return
-        self.board_full_autosave_attempted = True
         if self.current_state is None or scene is None:
             return
         board = _compact_board_summary(scene)
+        # Only finish after this trusted board has reached the trajectory.
+        # Otherwise finishing freezes recognition and permanently saves the
+        # previous step (often the board with its final blank still present).
+        step = self.last_real_capture_step or {}
+        if (int(board.get("blank", 0)) != 0 or int(board.get("paint", 0)) < 12
+                or not _quality_is_trusted_for_trajectory(self.last_capture_quality)
+                or not _quality_is_trusted_for_trajectory(step.get("quality"))
+                or self.pending_tentative_step is not None
+                or any(item.get("severity") == "block" for item in self.last_rule_anomalies)
+                or not board.get("states")
+                or board["states"] != (step.get("board") or {}).get("states")):
+            return
+        self.board_full_autosave_attempted = True
         try:
             saved, score = self._finish_real_session_internal(reason="board_full_autosave")
         except Exception as exc:  # noqa: BLE001 - 存档不能把自动跟随带崩

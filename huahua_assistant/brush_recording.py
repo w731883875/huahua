@@ -52,6 +52,7 @@ def recognizer_revision():
                                 ChoiceTracker.observe_backpack.__code__, ChoiceTracker._confirm_from_paint.__code__,
                                 ChoiceTracker.observe_game_log.__code__, ChoiceTracker.observe_logged_transition.__code__,
                                 ChoiceTracker._log_selection.__code__, ChoiceTracker._reconcile_game_log.__code__,
+                                ChoiceTracker.recover_visible_cards.__code__,
                                 paint_icon_signature.__code__, same_paint_icon.__code__))
     return hashlib.sha256(source + repr(_affix_catalog_index()).encode()).hexdigest()[:16]
 
@@ -521,6 +522,36 @@ class ChoiceTracker:
             record.update(selected_index=index, selection_at=ts, selection_source="selection_frame",
                           clicked_at=None)
             self._write(record)
+
+    def recover_visible_cards(self, frame, geometry, board):
+        """A missed decorative border is not evidence that readable cards closed."""
+        if (self.active is None or self.suspended or geometry != self.geometry
+                or board is None or self.board_rect is None or self.signature is None
+                or len(self.rects) != 2
+                or abs(board.x-self.board_rect.x) > self.board_rect.w*.18
+                or abs(board.y-self.board_rect.y) > self.board_rect.h*.18
+                or not .9 <= board.w/max(1, self.board_rect.w) <= 1.1):
+            return None
+        # Match BOTH original text regions at their observed positions. Never
+        # reuse rectangles merely because the window stayed the same size.
+        h, w = frame.shape[:2]
+        fallback = None
+        for padding in (0., .08):
+            rects = tuple(Rect(r.x, r.y-round(r.h*padding), r.w,
+                               r.h+2*round(r.h*padding)) for r in self.rects)
+            if any(r.x < 0 or r.y < 0 or r.right > w or r.bottom > h for r in rects):
+                continue
+            cards = tuple(frame[r.y:r.bottom, r.x:r.right] for r in rects)
+            signatures = _signatures(cards)
+            if all(_same_card_text(old, new) for old, new in zip(self.signature, signatures)):
+                # Prefer an already visible highlight at the exact bounds, so
+                # repeated border misses cannot keep expanding the same crop.
+                if selected_card(cards) is None:
+                    if not padding:
+                        fallback = (board, rects, self.confirm)
+                    continue
+                return board, rects, self.confirm
+        return fallback
 
     def suspend(self, ts):
         # Losing foreground is not a cancellation or panel transition. Preserve
@@ -1408,6 +1439,11 @@ class BrushEvidenceService:
         with self.tracker.lock:
             if session != self.session or session is None or self.stop_event.is_set():
                 return
+            if not found:
+                found = self.tracker.recover_visible_cards(frame, geometry, board)
+                if found:
+                    record = self.tracker.records[self.tracker.active]
+                    self.tracker._confirmation_check(record, "panel", "text_verified_after_border_miss", ts)
             if found:
                 board = found[0]
             if board is not None:

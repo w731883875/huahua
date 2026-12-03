@@ -1,0 +1,121 @@
+{
+  "source": "20261202-222340-14d399",
+  "note": "Real retained locator-failure screenshot and card crops. Cached-card miss/closure frames in regression tests are constructed, not a full recording.",
+  "sample": {
+    "captured_at": 1796221427.410807,
+    "images": [
+      "images/96f2cb4d07b952fce9cee044.webp",
+      "images/1257331c0e3c42a05e1c8cf6.webp"
+    ],
+    "ocr_lines": [
+      [
+        [
+          "可 放 置 于 阻 挡 地 块 中"
+        ]
+      ],
+      [
+        [
+          "可 放 置 于 虚 空 地 块 中 ， 但 ^ 失 去 自 身 内 容"
+        ]
+      ]
+    ]
+  },
+  "card_rects": [
+    [
+      1047,
+      435,
+      574,
+      105
+    ],
+    [
+      1047,
+      553,
+      574,
+      123
+    ]
+  ],
+  "cards": [
+    {
+      "name": "当前颜料可放置在阻挡地块",
+      "stage": "effect",
+      "score": 1.0,
+      "margin": null,
+      "match_method": "exact_alias",
+      "canonical_affix_id": "spread.place_on.blocked",
+      "brush_effect_id": 3010,
+      "brush_effect_ids": [
+        3010
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    },
+    {
+      "name": "当前颜料可放置在虚空地块但失去自身内容",
+      "stage": "effect",
+      "score": 0.9697,
+      "margin": 0.9697,
+      "canonical_affix_id": "spread.place_on.void.lose_self",
+      "brush_effect_id": 3012,
+      "brush_effect_ids": [
+        3012
+      ],
+      "brush_effect_id_status": "unique",
+      "brush_effect_id_source": "catalog_mapping",
+      "brush_effect_table": "S8_Gameplay_SelectableEffect"
+    }
+  ],
+  "game_log_observation": {
+    "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+    "ts": 1796221430.134,
+    "received_at": 1796221430.747242
+  },
+  "confirmation_trace": [
+    {
+      "route": "panel_close",
+      "reason": "awaiting_second_board_frame",
+      "ts": 1796221429.0955803
+    },
+    {
+      "route": "backpack",
+      "reason": "backpack_not_detected",
+      "ts": 1796221429.0955803
+    },
+    {
+      "route": "panel_close",
+      "reason": "verified",
+      "matching_board_cells": 36,
+      "measured_cells": 36,
+      "reference_cells": 36,
+      "reference_rect": [
+        333,
+        254,
+        628,
+        629
+      ],
+      "measured_rect": [
+        333,
+        254,
+        628,
+        629
+      ],
+      "ts": 1796221429.7534685
+    },
+    {
+      "route": "game_log",
+      "reason": "event_outside_choice",
+      "game_event_at": 1796221430.134,
+      "ts": 1796221430.747242
+    },
+    {
+      "route": "paint_text",
+      "reason": "brush_text_missing_or_different",
+      "ts": 1796221429.9016516
+    },
+    {
+      "route": "paint_text",
+      "reason": "paint_icon_changed_or_unread",
+      "ts": 1796221431.5786316
+    }
+  ]
+}

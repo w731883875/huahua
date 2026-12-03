@@ -173,8 +173,18 @@ class VisionTracker:
             return None
         score = _score_board_rect(image, grid.rect)
         start_button = _find_start_drawing_button_fast(image)
-        if score < (.56 if start_button is not None else .68):
+        # Success/preview animations change tile colours without moving the
+        # lattice. Reuse a previously verified board only when current edges
+        # and the existing visual guard independently establish continuity.
+        tracked = (self.last_scene is not None and self.board_rect is not None
+                   and _rect_is_near(self.board_rect, grid.rect)
+                   and grid.confidence >= .35
+                   and min(grid.line_support[i] for i in (0, 6, 7, 13)) >= .08
+                   and _tracked_board_visual_guard(image, grid.rect, self.last_scene.board))
+        if score < (.56 if start_button is not None else .68) and not (tracked and score >= .56):
             return None
+        if tracked:
+            score = max(score, min(.85, self.last_scene.board.score))
         if self.board_rect is not None:
             old, new = self.board_rect, grid.rect
             moved = max(abs(old.x-new.x), abs(old.y-new.y), abs(old.w-new.w), abs(old.h-new.h)) > 3
@@ -657,7 +667,7 @@ def analyze_scene_realtime(
             # 布局勉强被 presence 放过、但棋盘自身不成立，等价于「这个窗口尺寸
             # 没有标定」。原实现在这里直接 return None，自愈永远没机会跑，于是
             # 拖过窗口之后每帧都错、点完整识别也一直失败。补一次自愈并落盘：
-            # 限流在 _recover_board_rect 内（失败指数退避），非游戏画面不会
+            # 限流在 _recover_board_rect 内（短暂去重），非游戏画面不会
             # 反复吃 CPU；成功则同一尺寸之后都走快路径。
             recovered = _recover_board_rect(image, screen, width, height, drawing=True)
             if recovered is None:
@@ -744,14 +754,11 @@ def _waiting_scene_if_any(
 
 
 GRID_PRESENCE_SCORE = 0.55
-#: 布局自愈的限流：同一窗口尺寸最多每这么久尝试一次。
-#: ``_recover_board_rect`` 一次要跑七八十次网格评分（1902x1010 上约 1.6s），
-#: 在根本不是游戏画面的时候不能每帧都试。
-RECOVER_ATTEMPT_INTERVAL = 5.0
-#: 成功一次之后的静默期。成功会落盘标定，下一帧候选就该对上了；
-#: 再撞进这里说明标定没生效（写失败/别的尺寸），给足时间让它别每帧重跑。
-RECOVER_SUCCESS_INTERVAL = 30.0
-#: 窗口尺寸 → (上次尝试时刻, 下次允许的间隔)。失败指数退避，上限 120s。
+#: Bounded grid recovery only suppresses duplicate calls in the same frame.
+#: Multi-second backoff would delay a new game after a transient menu frame.
+RECOVER_ATTEMPT_INTERVAL = .25
+RECOVER_SUCCESS_INTERVAL = .25
+#: Window size -> (last attempt time, retry interval).
 _RECOVER_ATTEMPTS: dict[tuple[int, int], tuple[float, float]] = {}
 #: 布局自愈是否允许写 ``runtime/layout.json``。默认关，界面进程启动时打开；
 #: 测试必须保持关闭，否则跑完一轮就把测试截图的坐标留在文件里。
@@ -838,49 +845,53 @@ def _recover_board_rect(
     *,
     drawing: bool = True,
 ) -> Rect | None:
-    """布局候选全都不成立时，把棋盘找回来。
+    """Recover from current grid edges without exhaustive realtime searches.
 
-    为什么不用「在候选附近微调」：窗口比例一变，偏差不是十几像素而是在**几十像素**
-    且方向无规律——2026-11-15 同一台机器上，1920x1020 的窗口棋盘在 (341,254,608)，
-    拖到 1239x780 后落在 (177,211,442)：x 差 164、边长差 166。局部搜索
-    （±20px、±16px 边长）根本够不着，实测直接返回 None。
-
-    ``layout.py`` 的比例只是「大概率在这附近」的先验，游戏 UI 的缩放/居中规则既然
-    不透明，就只能用完整搜索兜底。这条路只在**布局失效时跑一次**：成功后调用方
-    把结果按窗口尺寸落盘，同一尺寸之后都走快路径；失败则指数退避，避免在非游戏
-    画面上反复吃 CPU。
-
-    这里调 :func:`_locate_board_rect` 而不是 ``analyze_scene``：只需要矩形，没必要
-    把面板 OCR、笔触、背包和逐格分类也跑一遍（那一段在 1239x780 上就占 6 秒）。
+    A failed animation/menu frame must return promptly so the next frame can
+    show the new game. Exhaustive candidate refinement remains available to
+    offline/full analysis; it took 32 seconds on a stale live frame on Dec 2.
     """
     key = (width, height)
     now = time.monotonic()
     prev = _RECOVER_ATTEMPTS.get(key)
     if prev is not None and now - prev[0] < prev[1]:
         return None
-    # 失败就退避（5s → 10s → 20s … 上限 120s）：一次要跑十几秒，
-    # 在「根本不是游戏画面」的时候不能每 5 秒就吃一遍。
-    _RECOVER_ATTEMPTS[key] = (now, min(RECOVER_ATTEMPT_INTERVAL * 2, 120.0))
-
-    located = _locate_board_rect(image)
-    if located is None:
+    _RECOVER_ATTEMPTS[key] = (now, RECOVER_ATTEMPT_INTERVAL)
+    grid = geometry.locate_grid(image)
+    if grid is None or grid.confidence < .20 or not _board_cells_look_flat(image, grid.rect):
         return None
-    rect, score = located
+    rect = grid.rect
+    score = _score_board_rect(image, rect)
+    if score < MIN_BOARD_DETECTION_SCORE:
+        # Repeated grid lines can put the coarse origin one or two cells off,
+        # especially after letterboxing. Check only offsets of the measured
+        # lattice, then refine at most three candidates; never scan all sizes.
+        candidates = []
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                hint = Rect(round(rect.x + dx * rect.w / 6),
+                            round(rect.y + dy * rect.h / 6), rect.w, rect.h)
+                if hint.x < 0 or hint.y < 0 or hint.right > width or hint.bottom > height:
+                    continue
+                candidate_score = _score_board_rect(image, hint)
+                if candidate_score >= MIN_BOARD_DETECTION_SCORE:
+                    candidates.append((candidate_score, hint))
+        for _, hint in sorted(candidates, key=lambda item: item[0], reverse=True)[:3]:
+            refined = geometry.refine_grid(image, hint)
+            if (refined is None or refined.confidence < .20
+                    or min(refined.line_support[i] for i in (0, 6, 7, 13)) < .08
+                    or not _board_cells_look_flat(image, refined.rect)):
+                continue
+            candidate_score = _score_board_rect(image, refined.rect)
+            if candidate_score >= MIN_BOARD_DETECTION_SCORE:
+                rect, score = refined.rect, candidate_score
+                break
     # layout 那条路刻意放宽到 0.68（2K 下同一块棋盘 layout 只有 0.712，用 0.70
     # 会整片判不出）。但自愈要把结果**落盘成标定**，落错一次后面全错，
     # 所以这里按正式门槛复核。实测两张实机图 0.760 / 0.777，都过。
     if score < MIN_BOARD_DETECTION_SCORE:
         return None
-    # 全搜索给的是**格子级粗对齐**，实测会差到 ±8px：1239x780 上自愈落盘过
-    # (181,203,439)，而真框是 (177,211,442)。8px 约等于 6x6 棋盘的 11% 格高，
-    # 实时路径不做 refine，逐格裁剪整体错位 —— 画面上 5 枚颜料只认出 2 枚、
-    # 等级全部丢失，玩家看到的就是「识别不了全部颜料」（2026-11-15 22:50 实机）。
-    # 自愈结果要落盘成标定，错一次后面每帧都错，所以这里必须做亚像素级精修，
-    # 且只在综合分不降时采用（防止精修自己跑偏）。自愈本来就是几秒一次的冷路径，
-    # 这 0.4s 值得花。
-    refined = _refine_board_rect(image, rect)
-    if _score_board_rect(image, refined) + 1e-6 >= _score_board_rect(image, rect):
-        rect = refined
+    # locate_grid already refines the seven measured boundaries.
     # 落盘前最后一道：网格线必须真的成立。
     # 2026-11-19 实机事故——开局那一帧还在转场，自愈在画面左上角找到一块
     # 「像棋盘」的东西（综合分过了门槛），于是把 (0,0,548) 当成标定写进
@@ -888,7 +899,7 @@ def _recover_board_rect(
     # 网格线是内容无关的硬证据，转场画面/装饰边框给不出来。
     if _board_grid_score(image, rect) < GRID_PRESENCE_SCORE:
         return None
-    _RECOVER_ATTEMPTS[key] = (now, RECOVER_SUCCESS_INTERVAL)
+    _RECOVER_ATTEMPTS[key] = (time.monotonic(), RECOVER_SUCCESS_INTERVAL)
     return rect
 
 

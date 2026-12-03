@@ -116,9 +116,10 @@ def record_high_score_trajectory(payload: dict[str, Any], *, source: str) -> boo
         return False
     started = time.perf_counter()
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    legacy_payload_hash = _payload_hash(payload)
-    normalized_payload = normalize_trajectory_payload(_jsonable(payload))
-    payload_hash = _payload_hash(normalized_payload)
+    json_payload = _jsonable(payload)
+    legacy_payload_hash = _json_payload_hash(json_payload)
+    normalized_payload = normalize_trajectory_payload(json_payload)
+    payload_hash = _json_payload_hash(normalized_payload)
     existing = _load_trajectories()
     existing_hashes: set[str] = set()
     for entry in existing:
@@ -1341,6 +1342,10 @@ def _build_stats(
 
 
 def _jsonable(value: Any) -> Any:
+    # Most trajectory leaves are already JSON values. Avoid dataclass and
+    # descriptor inspection hundreds of thousands of times at game finish.
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     if is_dataclass(value):
         return _jsonable(asdict(value))
     if isinstance(value, dict):
@@ -1884,5 +1889,10 @@ def _cell_zone(row: int, col: int) -> str:
 
 
 def _payload_hash(payload: dict[str, Any]) -> str:
-    encoded = json.dumps(_jsonable(payload), ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _json_payload_hash(_jsonable(payload))
+
+
+def _json_payload_hash(payload: dict[str, Any]) -> str:
+    """Hash an already normalized JSON tree without another Python traversal."""
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()

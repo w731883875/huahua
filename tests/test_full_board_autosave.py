@@ -123,6 +123,13 @@ class FullBoardAutosaveTriggerTests(unittest.TestCase):
             last_finish_skip_reason = None
             real_session_id = "run-test"
             real_trajectory_steps = [{}]
+            last_capture_quality = {"ok": True, "score": .9}
+            last_real_capture_step = {
+                "quality": {"ok": True, "score": .9},
+                "board": {"states": "VVPPPVVPVPPVKPPKPVVPPKPPVVPPPPVPPVKV"},
+            }
+            pending_tentative_step = None
+            last_rule_anomalies = []
 
             def _finish_real_session_internal(self, *, reason: str):
                 calls.append(reason)
@@ -154,15 +161,54 @@ class FullBoardAutosaveTriggerTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertFalse(fake.board_full_autosave_attempted)
 
-    def test_missing_state_marks_attempted_without_scoring(self) -> None:
-        """没有可评分局面时不要让每一帧都重试。"""
+    def test_missing_state_waits_without_scoring(self) -> None:
+        """没有可评分局面时等待可信帧，不消耗唯一存档机会。"""
         from tests.test_new_run_detection import ENTRY_SCREEN_STATES, _scene
 
         fake, calls, _notices, call = self._app(full=True, state=None)
         with patch("huahua_assistant.app.record_observation"):
             call(_scene(ENTRY_SCREEN_STATES))
         self.assertEqual(calls, [])
-        self.assertTrue(fake.board_full_autosave_attempted)
+        self.assertFalse(fake.board_full_autosave_attempted)
+
+    def test_transient_full_flag_cannot_save_a_board_that_still_has_blanks(self) -> None:
+        from tests.test_new_run_detection import NEW_DEAL_STATES, _scene
+
+        fake, calls, _, call = self._app(full=True)
+        fake.last_real_capture_step = {
+            "quality": {"ok": True}, "board": {"states": NEW_DEAL_STATES},
+        }
+        with patch("huahua_assistant.app.record_observation"):
+            call(_scene(NEW_DEAL_STATES))
+        self.assertEqual(calls, [])
+        self.assertFalse(fake.board_full_autosave_attempted)
+
+    def test_unrecorded_or_untrusted_terminal_waits_then_retries(self) -> None:
+        from tests.test_new_run_detection import ENTRY_SCREEN_STATES, _scene
+
+        for fault in ("stale_step", "low_quality", "untrusted_step", "tentative", "blocked"):
+            with self.subTest(fault=fault):
+                fake, calls, _, call = self._app(full=True)
+                if fault == "stale_step":
+                    fake.last_real_capture_step = {"quality": {"ok": True}, "board": {"states": "B" * 36}}
+                elif fault == "low_quality":
+                    fake.last_capture_quality = {"ok": False}
+                elif fault == "untrusted_step":
+                    fake.last_real_capture_step = {"quality": {"ok": False}, "board": {"states": ENTRY_SCREEN_STATES}}
+                elif fault == "tentative":
+                    fake.pending_tentative_step = {"tentative": True}
+                else:
+                    fake.last_rule_anomalies = [{"severity": "block"}]
+                with patch("huahua_assistant.app.record_observation"):
+                    call(_scene(ENTRY_SCREEN_STATES))
+                    self.assertFalse(fake.board_full_autosave_attempted)
+                    self.assertEqual(calls, [])
+                    fake.last_capture_quality = {"ok": True, "score": .9}
+                    fake.last_real_capture_step = {"quality": fake.last_capture_quality, "board": {"states": ENTRY_SCREEN_STATES}}
+                    fake.pending_tentative_step = None
+                    fake.last_rule_anomalies = []
+                    call(_scene(ENTRY_SCREEN_STATES))
+                self.assertEqual(calls, ["board_full_autosave"])
 
 
 class TrajectoryPruneTests(unittest.TestCase):

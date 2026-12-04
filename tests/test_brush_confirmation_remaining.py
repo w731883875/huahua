@@ -113,16 +113,16 @@ class RemainingConfirmationTests(unittest.TestCase):
         self.assertEqual(self.store.records()[key]['brush_effect_id'], 2014)
 
     def test_event_before_first_highlight_is_rejected(self):
-        key = self.offer(2, first_seen=self.saved['records'][2]['selection_at']-.001)
-        self.event()
+        key = self.offer(2)
+        self.event(ts=self.tracker.records[key]['visual_selection']['first_seen']-.2)
         self.absent()
         self.assertIsNone(self.store.records()[key]['selected'])
 
-    def test_slow_highlight_validation_cannot_reuse_event(self):
+    def test_continuous_highlight_validation_can_span_more_than_half_second(self):
         key = self.offer(2, first_seen=self.saved['records'][2]['selection_at']-.6)
         self.event()
         self.absent()
-        self.assertIsNone(self.store.records()[key]['selected'])
+        self.assertEqual(self.store.records()[key]['brush_effect_id'], 2014)
 
     def test_reselection_after_event_still_rejects_confirmation(self):
         key = self.offer(2)

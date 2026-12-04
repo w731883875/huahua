@@ -133,7 +133,7 @@ class GameLogConfirmationTests(unittest.TestCase):
 
     def test_wrong_or_stale_event_is_rejected_with_reason(self):
         self.event(at=self.event_ts-10)
-        self.assertEqual(self.record()['confirmation_checks']['game_log']['reason'], 'stale_game_event')
+        self.assertEqual(self.record()['confirmation_checks']['game_log']['reason'], 'event_outside_choice')
         self.event(name='S8_HZXY_DrawPaper_Brushwork')
         self.absent(self.closed)
         self.absent(self.closed+.4)
@@ -141,6 +141,7 @@ class GameLogConfirmationTests(unittest.TestCase):
 
     def test_event_before_selection_cannot_select_a_slot(self):
         self.tracker.records[self.key]['selected_index'] = None
+        self.tracker.records[self.key]['selection_candidate'] = None
         self.event()
         self.absent(self.closed)
         self.absent(self.closed+.4)
@@ -180,6 +181,7 @@ class GameLogConfirmationTests(unittest.TestCase):
 
     def test_stale_highlight_cannot_supply_log_selection(self):
         self.tracker.records[self.key]['visual_selection']['ts'] = self.event_ts-2
+        self.tracker.records[self.key]['selection_candidate'] = None
         self.event()
         self.absent(self.closed)
         self.absent(self.closed+.4)

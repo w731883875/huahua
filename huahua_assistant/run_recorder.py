@@ -446,6 +446,8 @@ class AutomaticRunRecorder:
         #: 在真正的「入画」信号到来之前不许拿它起新局（否则造出一个终局盘面
         #: 完全相同的假 session，用户看到的是「画完了还要等 8 秒才提示收尾」）。
         self._awaiting_log_new_run = False
+        self._pending_log_new_run: float | None = None
+        self._pending_log_finish = False
         atexit.register(self.close)
 
     def process(
@@ -474,13 +476,40 @@ class AutomaticRunRecorder:
         now = time.time() if observed_at is None else float(observed_at)
         emitted: list[str] = []
         with self._lock:
+            # A redraw often has no readable board. End the old run immediately
+            # and keep the start pending until a new board actually arrives.
+            if run_boundary == "new_run":
+                if self.phase in {"playing", "opening"} and self._last_snapshot is not None:
+                    reason = "game_log_finish" if self._pending_log_finish else "game_log_new_run"
+                    emitted.extend(self._finish_run(self._last_snapshot, now, reason=reason))
+                self.phase = "waiting"
+                self._pending_log_new_run = now
+                self._pending_log_finish = False
+                self._awaiting_log_new_run = False
+            elif run_boundary == "finished":
+                self._pending_log_finish = True
+            if self._pending_log_finish:
+                final = snapshot
+                if (final is None and self._last_snapshot is not None
+                        and self._last_snapshot.terrain_counts.get(TileState.BLANK.value, 0) == 0):
+                    final = self._last_snapshot
+                # Preserve the finish signal through unreadable frames. Do not
+                # freeze a partial pre-animation board as the terminal board.
+                if final is not None:
+                    if self.phase in {"playing", "opening"}:
+                        emitted.extend(self._finish_run(final, now, reason="game_log_finish"))
+                    self.phase = "waiting"
+                    self._pending_log_finish = False
+                    self._pending_log_new_run = None
+                    self._awaiting_log_new_run = True
             if snapshot is None:
                 self._missing_frames += 1
                 return RecorderFrameResult(
                     elapsed=time.perf_counter() - started,
                     phase=self.phase,
                     session_id=self.session_id,
-                    events=(),
+                    events=tuple(emitted),
+                    evidence=self._evidence_snapshot(),
                 )
             self._missing_frames = 0
             self._observation_snapshot = snapshot
@@ -489,32 +518,10 @@ class AutomaticRunRecorder:
             finish_visible = RegionKind.FINISH_DRAWING.value in snapshot.regions
 
             # 日志先说话：它比视觉硬，且不受「换盘那几帧被判成误读」的影响。
-            if run_boundary == "new_run":
-                self._awaiting_log_new_run = False
-                if self.phase in {"playing", "opening"}:
-                    # 新画纸真的开始了：上一局到此为止。拿 ``self._last_snapshot`` 结算，
-                    # 因为当前这一帧已经是新画纸的画面（拿它当终局盘面等于记错局）。
-                    final_snapshot = (
-                        self._last_snapshot if self._last_snapshot is not None else snapshot
-                    )
-                    emitted.extend(
-                        self._finish_run(final_snapshot, now, reason="game_log_new_run")
-                    )
-                    self.phase = "waiting"
-                if self.phase in {"waiting", "finished"}:
-                    emitted.extend(self._start_run(snapshot, now, reason="game_log_new_run"))
-                    self.phase = "opening"
-            elif run_boundary == "finished" and self.phase == "playing":
-                emitted.extend(self._finish_run(snapshot, now, reason="game_log_finish"))
-                self.phase = "waiting"
-                # 收尾之后**画面上仍然是那张画满的棋盘**（玩家还没点重绘/入画）。
-                # 绝不能拿它起新局：否则同一毫秒就会开一个假 session，再被
-                # `no_blank_tiles` 收掉一次。2026-11-22 22:51 实测就是这么来的：
-                #   22:51:22.898 run_finished game_log_finish dur=151.4s  ← 真
-                #   22:51:22.898 run_started                     ← 假局，复用旧棋盘
-                #   22:51:40.603 run_finished no_blank_tiles dur=17.7s   ← 假收尾
-                # 用户看到的是「已经画完了，还要等 8 秒以上才提示收尾」。
-                self._awaiting_log_new_run = True
+            if self._pending_log_new_run is not None:
+                emitted.extend(self._start_run(snapshot, now, reason="game_log_new_run"))
+                self._pending_log_new_run = None
+                self.phase = "opening"
 
             if start_visible:
                 if self.phase == "playing":

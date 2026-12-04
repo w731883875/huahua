@@ -442,10 +442,9 @@ class HuahuaApp(tk.Tk):
         #: 的调色目标/锚点/背包，看起来就是「换局了还显示旧棋盘」。
         self.pending_new_run = False
         #: 日志给出的换局信号，``"new_run"`` / ``"finished"``；被
-        #: :meth:`_record_auto_snapshot` 取走后立刻清空（一次性）。
-        #: 视觉认换局在「两局只隔 4 秒」时会失效：交界那几帧整盘被替换，被当成
-        #: 入画画面误读丢掉，结果两局合并成一条记录（2026-11-22 21:56 实测）。
-        self._recorder_run_boundary: str | None = None
+        #: 换局日志与采集线程发布记录共用锁；重绘不依赖下一帧成功识别棋盘。
+        self._recording_lock = threading.RLock()
+        self._recording_boundary_received_at = 0.0
         self.auto_follow_after_id: str | None = None
         self.auto_follow_busy = False
         self.auto_follow_overlap_paused = False
@@ -1593,6 +1592,15 @@ class HuahuaApp(tk.Tk):
         return time.perf_counter() - write_started_at
 
     def _record_auto_snapshot(self, snapshot: FastVisionSnapshot | None, capture) -> object:
+        with self._recording_lock:
+            # A frame being analysed when the log changed runs belongs to the
+            # old run. It must not seed the pending new run after analysis ends.
+            captured_at = getattr(capture, "captured_wall_time", None)
+            if captured_at is not None and captured_at < self._recording_boundary_received_at:
+                snapshot = None
+            return self._record_auto_snapshot_locked(snapshot, capture)
+
+    def _record_auto_snapshot_locked(self, snapshot: FastVisionSnapshot | None, capture) -> object:
         clicks = self.mouse_click_monitor.drain()
         local_clicks: list[tuple[float, float, float]] = []
         window = capture.window
@@ -1609,10 +1617,8 @@ class HuahuaApp(tk.Tk):
                 x = (click.x - window.left) / window.width * capture_width
                 y = (click.y - window.top) / window.height * capture_height
                 local_clicks.append((click.ts, x, y))
-        # 换局信号「用掉就清」：日志事件是一次性的，不能每帧都拿它去切局。
-        boundary, self._recorder_run_boundary = self._recorder_run_boundary, None
         result = self.run_recorder.process(
-            snapshot, clicks=tuple(local_clicks), run_boundary=boundary
+            snapshot, clicks=tuple(local_clicks)
         )
         service = getattr(self, "brush_evidence", None)
         if service is not None:
@@ -1623,6 +1629,25 @@ class HuahuaApp(tk.Tk):
             self.run_recorder.record_brush_choices(evidence["brush_choices"]["choices"])
             result = replace(result, evidence=evidence)
         return result
+
+    def _route_recording_events(self, events) -> None:
+        # Log boundaries do not depend on a successful board capture. Serialise
+        # session changes with frame publication, preserving order within a batch.
+        with self._recording_lock:
+            service = getattr(self, "brush_evidence", None)
+            for event in events:
+                boundary = {"into": "new_run", "finish": "finished"}.get(event.kind)
+                if boundary is None:
+                    if service is not None:
+                        service.game_events([event])
+                    continue
+                received_at = time.time()
+                self._recording_boundary_received_at = received_at
+                if service is not None:
+                    choices = service.evidence(self.run_recorder.session_id)["choices"]
+                    self.run_recorder.record_brush_choices(choices)
+                    service.context(None, None, boundary=True)
+                self.run_recorder.process(None, observed_at=received_at, run_boundary=boundary)
 
     # --- 游戏日志驱动 -------------------------------------------------------
 
@@ -1755,24 +1780,7 @@ class HuahuaApp(tk.Tk):
             if any(event.kind == "into" for event in events):
                 self.pending_new_run = True
                 record_observation("new_run_pending", {"trigger": "game_log_into"}, source="game_log")
-            # 同一个信号也要递给 run_recorder：它只看画面，而换局那几帧整盘被替换，
-            # 会被 `_frame_looks_replaced` 当成「入画画面误读」丢掉，于是两局合并成
-            # 一条（2026-11-22 21:56→21:57 实测：一条 214 秒的记录装了两局）。
-            # 日志是服务端驱动的，没有这个歧义。
-            if any(event.kind == "into" for event in events):
-                self._recorder_run_boundary = "new_run"
-                service = getattr(self, "brush_evidence", None)
-                if service is not None:
-                    service.context(None, None)
-            elif any(event.kind == "finish" for event in events):
-                self._recorder_run_boundary = "finished"
-                service = getattr(self, "brush_evidence", None)
-                if service is not None:
-                    service.context(None, None)
-            else:
-                service = getattr(self, "brush_evidence", None)
-                if service is not None:
-                    service.game_events(events)
+            self._route_recording_events(events)
             self._sync_game_log_status(watcher)
 
         # 先定「静默与否」。它只看 watcher 的时间戳，跟这一批事件无关，
@@ -2030,6 +2038,13 @@ class HuahuaApp(tk.Tk):
             return
         self.auto_follow_last_sequence = result.sequence
         self.auto_follow_last_frame_at = time.monotonic()
+        captured_wall_time = getattr(result.capture, "captured_wall_time", None)
+        if (captured_wall_time is not None
+                and captured_wall_time < self._recording_boundary_received_at):
+            # A queued UI result can outlive the boundary even if it was valid
+            # when the capture thread published it. Never attach it to new UI run.
+            self._schedule_auto_follow(delay_ms=80)
+            return
         # 到过一帧就记一次：配合 last_step_recorded_at 能看出「截了但没入库」。
         self.capture_gap_frames += 1
         # 换了游戏窗口（重开游戏、窗口重建）：把「WGC 不可用」的判定清掉重试一次。

@@ -131,9 +131,9 @@ class ConfirmationOrderTests(unittest.TestCase):
         self.assertIn('event_before_selection', reasons)
         self.assertIn('accepted', reasons)
 
-    def test_log_actually_before_highlight_stays_unknown(self):
+    def test_highlight_outside_confirmation_sampling_interval_stays_unknown(self):
         self.offer()
-        self.event(at=self.record['samples'][1]['captured_at']-.02)
+        self.event(at=self.record['samples'][1]['captured_at']-.13)
         self.close_pair()
         self.assertIsNone(self.result()['brush_effect_id'])
 
@@ -150,12 +150,12 @@ class ConfirmationOrderTests(unittest.TestCase):
         self.close_pair()
         self.assertIsNone(self.result()['selected'])
 
-    def test_event_delivered_too_late_cannot_use_cached_closure(self):
+    def test_delayed_delivery_can_use_timely_verified_closure(self):
         self.offer(1)
         self.close_pair()
         self.event(received=self.record['game_log_confirmation']['ts']+3.1)
-        self.assertIsNone(self.result()['selected'])
-        self.assertEqual(self.result()['confirmation_checks']['game_log']['reason'], 'stale_game_event')
+        self.assertEqual(self.result()['brush_effect_id'], 2004)
+        self.assertEqual(self.result()['confirmation_checks']['game_log']['reason'], 'accepted')
 
     def test_unselected_cards_cannot_be_selected_by_confirmation_log(self):
         self.offer(only_first=True)

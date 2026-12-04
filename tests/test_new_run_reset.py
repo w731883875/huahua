@@ -123,7 +123,11 @@ def _event(kind: str, name: str = "S8_HZXY_DrawPaper_Into"):
 def _log_consumer_app(events):
     """只补齐 ``_consume_game_log_events`` 真正会碰到的属性。"""
 
+    import threading
+    from huahua_assistant.run_recorder import AutomaticRunRecorder
     stub = SimpleNamespace(
+        _recording_lock=threading.RLock(),
+        run_recorder=AutomaticRunRecorder(path=None),
         game_log_watcher=SimpleNamespace(
             running=True,
             drain=lambda: list(events),
@@ -167,6 +171,7 @@ def _log_consumer_app(events):
         stub, events
     )
     # 同理：静默相关也走真实实现，别让空实现掩盖漏属性。
+    stub._route_recording_events = lambda events: app.HuahuaApp._route_recording_events(stub, events)
     stub._auto_follow_fallback_interval = lambda: app.HuahuaApp._auto_follow_fallback_interval(stub)
     stub._log_is_silent = lambda watcher: app.HuahuaApp._log_is_silent(stub, watcher)
     stub._note_log_silence = lambda watcher, now: app.HuahuaApp._note_log_silence(stub, watcher, now)

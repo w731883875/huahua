@@ -1,0 +1,2027 @@
+{
+  "description": "Dec 4 retained records/crops; missing highlight pixels and board closure pixels were not retained. Tests explicitly label reconstructed detector evidence.",
+  "records": [
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "48424a197aea444aad2b50b4d889ce42",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361094.7409976,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          434,
+          574,
+          108
+        ],
+        [
+          1047,
+          551,
+          574,
+          126
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": 1,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361095.777037,
+      "selection_at": 1796361095.2885704,
+      "selection_source": "selection_frame",
+      "previous_choice_id": "99faf92602264ac38f8734add83111ac",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361094.7409976,
+          "images": [
+            "images/9722acd77f50610bd6448d1e.webp",
+            "images/3c0b6ef4ef76999732bbf7e7.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "句 放 置 于 已 放 置 颜 料 的 空 白 地 块 中 ， 但 会 失 去 自",
+                "， 身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361095.2885704,
+          "images": [
+            "images/2af37e1d14b2189b6f53431f.webp",
+            "images/2ee1f760f4220353fc8ce63d.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "句 放 置 于 已 放 置 颜 料 的 空 白 地 块 中 ， 但 会 失 去 自",
+                "身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "当前颜料可放置在已放置颜料地块但失去自身内容",
+          "stage": "effect",
+          "score": 0.9565,
+          "margin": 0.5815,
+          "canonical_affix_id": "spread.place_on.paint.lose_self",
+          "brush_effect_id": 3013,
+          "brush_effect_ids": [
+            3013
+          ],
+          "brush_effect_candidate_ids": [
+            3013
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "全图随机1块虚空地块变为空白地块",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.clear_global.void.random_1",
+          "brush_effect_id": 3014,
+          "brush_effect_ids": [
+            3014
+          ],
+          "brush_effect_candidate_ids": [
+            3014
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": {
+        "subtype": null,
+        "category": "monster",
+        "level": null,
+        "anchor": null,
+        "canonical_affix_id": "spread.clear_global.void.random_1",
+        "agreement": null,
+        "source": "independent_brush_section",
+        "identity_proven": false,
+        "brush_text": "将全图随机1个虚空地块转变为空白地块",
+        "ts": 1796361098.127815
+      },
+      "samples_queued": 2,
+      "evidence_since": 1796361094.7409976,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361095.2885704,
+      "confirm_rect": null,
+      "selection_candidate": {
+        "index": 1,
+        "ts": 1796361095.2885704,
+        "first_seen": 1796361094.7409976,
+        "frames": 2
+      },
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "visual_selection": {
+        "index": 1,
+        "ts": 1796361095.2885704,
+        "source": "three_edge_selection_frame",
+        "first_seen": 1796361094.7409976,
+        "validated_at": 1796361095.2885704
+      },
+      "game_log_observation": {
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+        "ts": 1796361095.17,
+        "received_at": 1796361095.6557064
+      },
+      "confirmation_checks": {
+        "game_log": {
+          "reason": "event_before_selection",
+          "game_event_at": 1796361095.17,
+          "ts": 1796361095.6557064
+        },
+        "panel_close": {
+          "reason": "verified",
+          "matching_board_cells": 27,
+          "measured_cells": 27,
+          "reference_cells": 27,
+          "reference_rect": [
+            333,
+            252,
+            628,
+            631
+          ],
+          "measured_rect": [
+            333,
+            254,
+            628,
+            628
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              334,
+              256,
+              628,
+              626
+            ],
+            "confidence": 0.4584,
+            "outer_support": [
+              0.4036,
+              0.6999,
+              0.4038,
+              0.4038
+            ]
+          },
+          "ts": 1796361096.323754
+        },
+        "backpack": {
+          "reason": "backpack_not_detected",
+          "ts": 1796361096.323754
+        },
+        "paint_text": {
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361096.4425712
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "game_log",
+          "reason": "event_before_selection",
+          "game_event_at": 1796361095.17,
+          "ts": 1796361095.6557064
+        },
+        {
+          "route": "panel_close",
+          "reason": "awaiting_second_board_frame",
+          "ts": 1796361095.777037
+        },
+        {
+          "route": "panel_close",
+          "reason": "verified",
+          "matching_board_cells": 27,
+          "measured_cells": 27,
+          "reference_cells": 27,
+          "reference_rect": [
+            333,
+            252,
+            628,
+            631
+          ],
+          "measured_rect": [
+            333,
+            254,
+            628,
+            628
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              334,
+              256,
+              628,
+              626
+            ],
+            "confidence": 0.4584,
+            "outer_support": [
+              0.4036,
+              0.6999,
+              0.4038,
+              0.4038
+            ]
+          },
+          "ts": 1796361096.323754
+        },
+        {
+          "route": "backpack",
+          "reason": "backpack_not_detected",
+          "ts": 1796361096.323754
+        },
+        {
+          "route": "paint_text",
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361096.4425712
+        }
+      ],
+      "panel_close_evidence": {
+        "first_seen": 1796361095.777037,
+        "closed_at": 1796361095.777037,
+        "matching_board_cells": 27,
+        "measured_cells": 27,
+        "reference_cells": 27,
+        "reference_rect": [
+          333,
+          252,
+          628,
+          631
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "board_identity_method": "current_grid",
+        "verified_at": 1796361096.323754,
+        "grid": {
+          "rect": [
+            334,
+            256,
+            628,
+            626
+          ],
+          "confidence": 0.4584,
+          "outer_support": [
+            0.4036,
+            0.6999,
+            0.4038,
+            0.4038
+          ]
+        }
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "5f0b91b2eb7045178d24ff42af34643e",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361109.881166,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1048,
+          431,
+          571,
+          114
+        ],
+        [
+          1048,
+          556,
+          571,
+          114
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": null,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361111.3753006,
+      "selection_at": null,
+      "selection_source": null,
+      "previous_choice_id": "ead1963085be46878984cf0b169342ec",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361109.881166,
+          "images": [
+            "images/36db8a615fcb4b09784a8c67.webp",
+            "images/0f13204c4eaa031252b11954.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "变 自 的 作 用 对 象 为 另 一 类 型"
+              ]
+            ],
+            [
+              [
+                "有 转 、 自 身 的 等 级 ， 内 容 不 变"
+              ],
+              [
+                "随 机 转 、 自 身 的 等 级 ， 内 容 不 变"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361110.417856,
+          "images": [
+            "images/2bc0646032e6d57291a8222e.webp",
+            "images/f60c17ef8d856b6f7f4de941.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "产 转 变 自 身 的 作 用 对 象 为 另 一 类 型"
+              ]
+            ],
+            [
+              [
+                "有 转 、 自 身 的 等 级 ， 内 容 不 变"
+              ],
+              [
+                "随 机 转 、 自 身 的 等 级 ， 内 容 不 变"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "作用对象改为另一类型",
+          "stage": "effect",
+          "score": 0.9655,
+          "margin": 0.7837,
+          "canonical_affix_id": "transform.target.other_type",
+          "brush_effect_id": 1006,
+          "brush_effect_ids": [
+            1006
+          ],
+          "brush_effect_candidate_ids": [
+            1006
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "当前颜料等级随机改变",
+          "stage": "effect",
+          "score": 0.96,
+          "margin": 0.16,
+          "canonical_affix_id": "transform.current_level.random",
+          "brush_effect_id": 1008,
+          "brush_effect_ids": [
+            1008
+          ],
+          "brush_effect_candidate_ids": [
+            1008,
+            4005
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_prefer_standard_id",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": null,
+      "samples_queued": 2,
+      "evidence_since": 1796361109.881166,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361111.026757,
+      "confirm_rect": null,
+      "selection_candidate": {
+        "index": 0,
+        "ts": 1796361111.026757,
+        "first_seen": 1796361111.026757,
+        "frames": 1
+      },
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "panel": {
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361110.417856
+        },
+        "game_log": {
+          "reason": "event_before_selection",
+          "game_event_at": 1796361110.996,
+          "ts": 1796361111.4269757
+        },
+        "panel_close": {
+          "reason": "verified",
+          "matching_board_cells": 24,
+          "measured_cells": 24,
+          "reference_cells": 24,
+          "reference_rect": [
+            333,
+            255,
+            628,
+            626
+          ],
+          "measured_rect": [
+            333,
+            254,
+            628,
+            628
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              334,
+              256,
+              628,
+              626
+            ],
+            "confidence": 0.4539,
+            "outer_support": [
+              0.5425,
+              0.4459,
+              0.4049,
+              0.4049
+            ]
+          },
+          "ts": 1796361111.896148
+        },
+        "paint_text": {
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361112.6180341
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "panel",
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361110.417856
+        },
+        {
+          "route": "game_log",
+          "reason": "event_before_selection",
+          "game_event_at": 1796361110.996,
+          "ts": 1796361111.4269757
+        },
+        {
+          "route": "panel_close",
+          "reason": "awaiting_second_board_frame",
+          "ts": 1796361111.3753006
+        },
+        {
+          "route": "panel_close",
+          "reason": "verified",
+          "matching_board_cells": 24,
+          "measured_cells": 24,
+          "reference_cells": 24,
+          "reference_rect": [
+            333,
+            255,
+            628,
+            626
+          ],
+          "measured_rect": [
+            333,
+            254,
+            628,
+            628
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              334,
+              256,
+              628,
+              626
+            ],
+            "confidence": 0.4539,
+            "outer_support": [
+              0.5425,
+              0.4459,
+              0.4049,
+              0.4049
+            ]
+          },
+          "ts": 1796361111.896148
+        },
+        {
+          "route": "paint_text",
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361112.6180341
+        }
+      ],
+      "paint_before_choice": {
+        "ts": 1796361109.9502852,
+        "category": "monster",
+        "subtype": "邪影",
+        "has_brush_effect": false,
+        "level": 3,
+        "direction": "adjacent",
+        "target_object": "monster",
+        "match_required": 3
+      },
+      "game_log_observation": {
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+        "ts": 1796361110.996,
+        "received_at": 1796361111.4269757
+      },
+      "panel_close_evidence": {
+        "first_seen": 1796361111.3753006,
+        "closed_at": 1796361111.3753006,
+        "matching_board_cells": 24,
+        "measured_cells": 24,
+        "reference_cells": 24,
+        "reference_rect": [
+          333,
+          255,
+          628,
+          626
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "board_identity_method": "current_grid",
+        "verified_at": 1796361111.896148,
+        "grid": {
+          "rect": [
+            334,
+            256,
+            628,
+            626
+          ],
+          "confidence": 0.4539,
+          "outer_support": [
+            0.5425,
+            0.4459,
+            0.4049,
+            0.4049
+          ]
+        }
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "4021adffe591422db75ee7240777f2bc",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361121.7349837,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          435,
+          574,
+          105
+        ],
+        [
+          1047,
+          553,
+          574,
+          123
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": 1,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361126.863928,
+      "selection_at": 1796361122.2255905,
+      "selection_source": "selection_frame",
+      "previous_choice_id": "36792d054ca24a7d86f965991c11886b",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361121.7349837,
+          "images": [
+            "images/851ca6f75e6d3a1a79eadc05.webp",
+            "images/a15670a7d93d0a91ea424d41.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "可 放 置 于 虚 空 地 块 中 ， 但 会 失 去 自 身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361122.2255905,
+          "images": [
+            "images/44b583b680441c73a4e5d905.webp",
+            "images/b281a873f844b2db130f4ce2.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "可 放 置 于 虚 空 地 块 中 ， 但 会 失 去 自 身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "当前颜料可放置在虚空地块但失去自身内容",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.place_on.void.lose_self",
+          "brush_effect_id": 3012,
+          "brush_effect_ids": [
+            3012
+          ],
+          "brush_effect_candidate_ids": [
+            3012
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "全图随机1块虚空地块变为空白地块",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.clear_global.void.random_1",
+          "brush_effect_id": 3014,
+          "brush_effect_ids": [
+            3014
+          ],
+          "brush_effect_candidate_ids": [
+            3014
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": {
+        "subtype": "灾烬",
+        "category": "monster",
+        "level": 3,
+        "anchor": null,
+        "canonical_affix_id": "spread.clear_global.void.random_1",
+        "agreement": null,
+        "source": "independent_brush_section",
+        "identity_proven": false,
+        "brush_text": "将全图随机1个虚空地块转变为空白地块",
+        "ts": 1796361128.1742136
+      },
+      "samples_queued": 2,
+      "evidence_since": 1796361121.7349837,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361126.2058358,
+      "confirm_rect": [
+        1410,
+        821,
+        240,
+        69
+      ],
+      "selection_candidate": {
+        "index": 1,
+        "ts": 1796361126.2058358,
+        "first_seen": 1796361123.36028,
+        "frames": 7
+      },
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "panel": {
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361122.2255905
+        },
+        "panel_close": {
+          "reason": "verified",
+          "matching_board_cells": 21,
+          "measured_cells": 21,
+          "reference_cells": 21,
+          "reference_rect": [
+            333,
+            255,
+            628,
+            626
+          ],
+          "measured_rect": [
+            333,
+            254,
+            628,
+            628
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              334,
+              256,
+              628,
+              626
+            ],
+            "confidence": 0.4808,
+            "outer_support": [
+              0.5425,
+              0.7088,
+              0.4049,
+              0.4049
+            ]
+          },
+          "ts": 1796361127.6258125
+        },
+        "backpack": {
+          "reason": "backpack_not_detected",
+          "ts": 1796361127.6258125
+        },
+        "paint_text": {
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361128.1742136
+        },
+        "game_log": {
+          "reason": "stale_game_event",
+          "game_event_at": 1796361126.01,
+          "ts": 1796361130.3675249
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "panel",
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361122.2255905
+        },
+        {
+          "route": "panel_close",
+          "reason": "awaiting_second_board_frame",
+          "ts": 1796361126.863928
+        },
+        {
+          "route": "panel_close",
+          "reason": "verified",
+          "matching_board_cells": 21,
+          "measured_cells": 21,
+          "reference_cells": 21,
+          "reference_rect": [
+            333,
+            255,
+            628,
+            626
+          ],
+          "measured_rect": [
+            333,
+            254,
+            628,
+            628
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              334,
+              256,
+              628,
+              626
+            ],
+            "confidence": 0.4808,
+            "outer_support": [
+              0.5425,
+              0.7088,
+              0.4049,
+              0.4049
+            ]
+          },
+          "ts": 1796361127.6258125
+        },
+        {
+          "route": "backpack",
+          "reason": "backpack_not_detected",
+          "ts": 1796361127.6258125
+        },
+        {
+          "route": "paint_text",
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361128.1742136
+        },
+        {
+          "route": "game_log",
+          "reason": "stale_game_event",
+          "game_event_at": 1796361126.01,
+          "ts": 1796361130.3675249
+        }
+      ],
+      "visual_selection": {
+        "index": 1,
+        "ts": 1796361126.2058358,
+        "source": "three_edge_selection_frame",
+        "first_seen": 1796361123.36028,
+        "validated_at": 1796361123.8061156
+      },
+      "paint_before_choice": {
+        "ts": 1796361123.9969952,
+        "category": "monster",
+        "subtype": "灾烬",
+        "has_brush_effect": false,
+        "level": 3,
+        "direction": "diagonal",
+        "target_object": "monster",
+        "match_required": 3
+      },
+      "panel_close_evidence": {
+        "first_seen": 1796361126.863928,
+        "closed_at": 1796361126.863928,
+        "matching_board_cells": 21,
+        "measured_cells": 21,
+        "reference_cells": 21,
+        "reference_rect": [
+          333,
+          255,
+          628,
+          626
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "board_identity_method": "current_grid",
+        "verified_at": 1796361127.6258125,
+        "grid": {
+          "rect": [
+            334,
+            256,
+            628,
+            626
+          ],
+          "confidence": 0.4808,
+          "outer_support": [
+            0.5425,
+            0.7088,
+            0.4049,
+            0.4049
+          ]
+        }
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "f08553e7091b49d98a60d9033dfe3dd1",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361183.4891524,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1048,
+          434,
+          571,
+          111
+        ],
+        [
+          1048,
+          554,
+          571,
+          113
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": null,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361187.5976088,
+      "selection_at": null,
+      "selection_source": null,
+      "previous_choice_id": "812e552690c54a32b2dfc837caf2ea16",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361183.4891524,
+          "images": [
+            "images/a37aac358806613feace73c6.webp",
+            "images/154beedcbf76b55e0ffe7955.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "自 身 的 作 用 方 向"
+              ],
+              [
+                "> 随 机 转 变 自 身 的 作 用 方 向"
+              ]
+            ],
+            [
+              [
+                "变",
+                "的 作 用 方 向 为 横 向"
+              ],
+              [
+                "转 变 自 身 的 作 用 方 向 为 横 向"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361183.9904606,
+          "images": [
+            "images/b4af171a3cfcb72c09258ad3.webp",
+            "images/fe5b78bbd6bd41db874f6628.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "转 、 自 身 的",
+                "作 用 方 向"
+              ],
+              [
+                "随 机 转 、 自 身 的 作 用 方 向"
+              ]
+            ],
+            [
+              [
+                "变",
+                "的 作 用 方 向 为 横 向"
+              ],
+              [
+                "转 变 自 身 的 作 用 方 向 为 横 向"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "随机改变自身的作用方向",
+          "stage": "effect",
+          "score": 0.9524,
+          "margin": 0.9524,
+          "canonical_affix_id": "transform.current_direction.random",
+          "brush_effect_id": 1001,
+          "brush_effect_ids": [
+            1001
+          ],
+          "brush_effect_candidate_ids": [
+            1001
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "作用方向改为横向",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "transform.direction.horizontal",
+          "brush_effect_id": 1002,
+          "brush_effect_ids": [
+            1002
+          ],
+          "brush_effect_candidate_ids": [
+            1002,
+            4001
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_prefer_standard_id",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": null,
+      "samples_queued": 2,
+      "evidence_since": 1796361183.4891524,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361185.3547618,
+      "confirm_rect": [
+        1410,
+        821,
+        240,
+        71
+      ],
+      "selection_candidate": null,
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "panel": {
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361184.4713206
+        },
+        "game_log": {
+          "reason": "event_before_selection",
+          "game_event_at": 1796361186.822,
+          "ts": 1796361187.7075338
+        },
+        "panel_close": {
+          "reason": "verified",
+          "matching_board_cells": 17,
+          "measured_cells": 17,
+          "reference_cells": 17,
+          "reference_rect": [
+            333,
+            257,
+            628,
+            625
+          ],
+          "measured_rect": [
+            333,
+            255,
+            628,
+            625
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              331,
+              256,
+              633,
+              626
+            ],
+            "confidence": 0.4991,
+            "outer_support": [
+              0.2852,
+              0.7097,
+              0.4049,
+              0.401
+            ]
+          },
+          "ts": 1796361188.07263
+        },
+        "paint_text": {
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361188.296679
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "panel",
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361184.4713206
+        },
+        {
+          "route": "game_log",
+          "reason": "event_before_selection",
+          "game_event_at": 1796361186.822,
+          "ts": 1796361187.7075338
+        },
+        {
+          "route": "panel_close",
+          "reason": "awaiting_second_board_frame",
+          "ts": 1796361187.5976088
+        },
+        {
+          "route": "panel_close",
+          "reason": "verified",
+          "matching_board_cells": 17,
+          "measured_cells": 17,
+          "reference_cells": 17,
+          "reference_rect": [
+            333,
+            257,
+            628,
+            625
+          ],
+          "measured_rect": [
+            333,
+            255,
+            628,
+            625
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              331,
+              256,
+              633,
+              626
+            ],
+            "confidence": 0.4991,
+            "outer_support": [
+              0.2852,
+              0.7097,
+              0.4049,
+              0.401
+            ]
+          },
+          "ts": 1796361188.07263
+        },
+        {
+          "route": "paint_text",
+          "reason": "paint_icon_changed_or_unread",
+          "ts": 1796361188.296679
+        }
+      ],
+      "game_log_observation": {
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+        "ts": 1796361186.822,
+        "received_at": 1796361187.7075338
+      },
+      "panel_close_evidence": {
+        "first_seen": 1796361187.5976088,
+        "closed_at": 1796361187.5976088,
+        "matching_board_cells": 17,
+        "measured_cells": 17,
+        "reference_cells": 17,
+        "reference_rect": [
+          333,
+          257,
+          628,
+          625
+        ],
+        "measured_rect": [
+          333,
+          255,
+          628,
+          625
+        ],
+        "board_identity_method": "current_grid",
+        "verified_at": 1796361188.07263,
+        "grid": {
+          "rect": [
+            331,
+            256,
+            633,
+            626
+          ],
+          "confidence": 0.4991,
+          "outer_support": [
+            0.2852,
+            0.7097,
+            0.4049,
+            0.401
+          ]
+        }
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "39835fdcd62c41ccb580d431e82fee7a",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361206.8006766,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          435,
+          574,
+          108
+        ],
+        [
+          1047,
+          553,
+          574,
+          123
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": null,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361208.0907373,
+      "selection_at": null,
+      "selection_source": null,
+      "previous_choice_id": "0f61393564f34643bfac32756660d2a1",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361206.8006766,
+          "images": [
+            "images/3e4b65159e858600a52538d3.webp",
+            "images/a72c9ad423cda4cef3141f47.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "使 阜 身 等 级 提 升 1 级"
+              ],
+              [
+                "《 使 身 等 级 提 升 1 级"
+              ]
+            ],
+            [
+              [
+                "对 作 用 范 围 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361207.270045,
+          "images": [
+            "images/c16621b3c6e0e99c4223dd77.webp",
+            "images/088755c058b9fdfe44352074.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "使 阜 身 等 级 提 升 1 级"
+              ],
+              [
+                "《 使 身 等 级 提 升 1 级"
+              ]
+            ],
+            [
+              [
+                "芝 囗 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+              ],
+              [
+                "对 作 用 范 田 内 的 随 扒 1 个 颜 料 额 外 提 升 1 级"
+              ],
+              [
+                "》 对 作 用 范 围 内 的 随 机 1 个 颜 料 额 外 提 升 1 级"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "自身提升1级",
+          "stage": "effect",
+          "score": 0.9412,
+          "margin": 0.5201,
+          "canonical_affix_id": "stack.upgrade_self.lv1",
+          "brush_effect_id": 2001,
+          "brush_effect_ids": [
+            2001
+          ],
+          "brush_effect_candidate_ids": [
+            2001,
+            4006
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_prefer_standard_id",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "范围内随机1个颜料提升1级",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "stack.upgrade_scope.random_1.lv1",
+          "brush_effect_id": 2004,
+          "brush_effect_ids": [
+            2004
+          ],
+          "brush_effect_candidate_ids": [
+            2004,
+            4007
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_prefer_standard_id",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": null,
+      "samples_queued": 2,
+      "evidence_since": 1796361206.8006766,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361207.706997,
+      "confirm_rect": [
+        1411,
+        821,
+        239,
+        60
+      ],
+      "selection_candidate": {
+        "index": 1,
+        "ts": 1796361207.706997,
+        "first_seen": 1796361207.706997,
+        "frames": 1
+      },
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "panel": {
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361207.270045
+        },
+        "panel_close": {
+          "reason": "verified",
+          "matching_board_cells": 14,
+          "measured_cells": 14,
+          "reference_cells": 14,
+          "reference_rect": [
+            333,
+            257,
+            628,
+            625
+          ],
+          "measured_rect": [
+            333,
+            255,
+            628,
+            625
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              331,
+              256,
+              633,
+              626
+            ],
+            "confidence": 0.4868,
+            "outer_support": [
+              0.1703,
+              0.7097,
+              0.4049,
+              0.401
+            ]
+          },
+          "ts": 1796361208.5402906
+        },
+        "game_log": {
+          "reason": "event_before_selection",
+          "game_event_at": 1796361207.692,
+          "ts": 1796361208.467634
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "panel",
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361207.270045
+        },
+        {
+          "route": "panel_close",
+          "reason": "awaiting_second_board_frame",
+          "ts": 1796361208.0907373
+        },
+        {
+          "route": "game_log",
+          "reason": "event_before_selection",
+          "game_event_at": 1796361207.692,
+          "ts": 1796361208.467634
+        },
+        {
+          "route": "panel_close",
+          "reason": "verified",
+          "matching_board_cells": 14,
+          "measured_cells": 14,
+          "reference_cells": 14,
+          "reference_rect": [
+            333,
+            257,
+            628,
+            625
+          ],
+          "measured_rect": [
+            333,
+            255,
+            628,
+            625
+          ],
+          "board_identity_method": "current_grid",
+          "grid": {
+            "rect": [
+              331,
+              256,
+              633,
+              626
+            ],
+            "confidence": 0.4868,
+            "outer_support": [
+              0.1703,
+              0.7097,
+              0.4049,
+              0.401
+            ]
+          },
+          "ts": 1796361208.5402906
+        }
+      ],
+      "panel_close_evidence": {
+        "first_seen": 1796361208.0907373,
+        "closed_at": 1796361208.0907373,
+        "matching_board_cells": 14,
+        "measured_cells": 14,
+        "reference_cells": 14,
+        "reference_rect": [
+          333,
+          257,
+          628,
+          625
+        ],
+        "measured_rect": [
+          333,
+          255,
+          628,
+          625
+        ],
+        "board_identity_method": "current_grid",
+        "verified_at": 1796361208.5402906,
+        "grid": {
+          "rect": [
+            331,
+            256,
+            633,
+            626
+          ],
+          "confidence": 0.4868,
+          "outer_support": [
+            0.1703,
+            0.7097,
+            0.4049,
+            0.401
+          ]
+        }
+      },
+      "game_log_observation": {
+        "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+        "ts": 1796361207.692,
+        "received_at": 1796361208.467634
+      },
+      "close_reason": "panel_closed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "492aa5fa09954a9a962f5a2a94a3f4b9",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361091.0196471,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1048,
+          434,
+          571,
+          108
+        ],
+        [
+          1048,
+          556,
+          571,
+          108
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": null,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361092.5181494,
+      "selection_at": null,
+      "selection_source": null,
+      "previous_choice_id": "0a5e510654034734bf4461f8909a2947",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361091.0196471,
+          "images": [
+            "images/7dd9d693b0d3b73f903ee00f.webp",
+            "images/4e8d62f3f848b9c917e7941f.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "` 可 放 置 已 放 置 颜 料 的 空 白 地 块 中 ，",
+                "． 身 内 容",
+                "但 会 失 去 自"
+              ],
+              [
+                "句 置 已 放 置 颜 料 的 空 白 地 块 中 ， 但 会 失 去 自",
+                "身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361091.4657028,
+          "images": [
+            "images/0f52f559d73d925b1011f1ba.webp",
+            "images/021083633b5126b9f09595d7.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "@放 置 于 已 放 置 颜 料 的 空 白 地 块 中 ， 但 会",
+                "失 去 自",
+                "， 身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "当前颜料可放置在已放置颜料地块但失去自身内容",
+          "stage": "effect",
+          "score": 0.9778,
+          "margin": 0.5907,
+          "canonical_affix_id": "spread.place_on.paint.lose_self",
+          "brush_effect_id": 3013,
+          "brush_effect_ids": [
+            3013
+          ],
+          "brush_effect_candidate_ids": [
+            3013
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "全图随机1块虚空地块变为空白地块",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.clear_global.void.random_1",
+          "brush_effect_id": 3014,
+          "brush_effect_ids": [
+            3014
+          ],
+          "brush_effect_candidate_ids": [
+            3014
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": null,
+      "samples_queued": 2,
+      "evidence_since": 1796361091.0196471,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361092.032399,
+      "confirm_rect": [
+        1410,
+        821,
+        240,
+        71
+      ],
+      "selection_candidate": null,
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "panel": {
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361092.032399
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "panel",
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361092.032399
+        }
+      ],
+      "close_reason": "cards_changed"
+    },
+    {
+      "schema": "brush-evidence-v1",
+      "recognizer_revision": "5e6c5c846e7b8545",
+      "choice_id": "99faf92602264ac38f8734add83111ac",
+      "session": "20261204-131021-ddf886",
+      "observed_at": 1796361092.5181494,
+      "frame_size": [
+        1922,
+        1030
+      ],
+      "card_rects": [
+        [
+          1047,
+          398,
+          572,
+          116
+        ],
+        [
+          1047,
+          524,
+          572,
+          114
+        ]
+      ],
+      "stage": "effect",
+      "status": "unconfirmed",
+      "selected_index": null,
+      "clicked_at": null,
+      "confirmed_at": null,
+      "closed_at": 1796361094.7409976,
+      "selection_at": null,
+      "selection_source": null,
+      "previous_choice_id": "492aa5fa09954a9a962f5a2a94a3f4b9",
+      "source": "retained_card_ocr",
+      "samples": [
+        {
+          "captured_at": 1796361092.5181494,
+          "images": [
+            "images/a014314b6cad5508df5be467.webp",
+            "images/d0f358b8a5593c9fcdf35174.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "句 放 置 于 已 放 置 颜 料 的 空 白 地 块 中 ， 但 会 失 去 自",
+                "身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        },
+        {
+          "captured_at": 1796361093.0873375,
+          "images": [
+            "images/aa5aa5259921abe3988a4a87.webp",
+            "images/4b183bf91988d0b9f082eee4.webp"
+          ],
+          "ocr_lines": [
+            [
+              [
+                "句 放 置 于 已 放 置 颜 料 的 空 白 地 块 中 ， 但 会 失 去 自",
+                "身 内 容"
+              ]
+            ],
+            [
+              [
+                "将 全 图 随 机 1 个 虚 空 地 块 转 变 为 空 白 地 块"
+              ]
+            ]
+          ]
+        }
+      ],
+      "cards": [
+        {
+          "name": "当前颜料可放置在已放置颜料地块但失去自身内容",
+          "stage": "effect",
+          "score": 0.9565,
+          "margin": 0.5815,
+          "canonical_affix_id": "spread.place_on.paint.lose_self",
+          "brush_effect_id": 3013,
+          "brush_effect_ids": [
+            3013
+          ],
+          "brush_effect_candidate_ids": [
+            3013
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        },
+        {
+          "name": "全图随机1块虚空地块变为空白地块",
+          "stage": "effect",
+          "score": 1.0,
+          "margin": null,
+          "match_method": "exact_alias",
+          "canonical_affix_id": "spread.clear_global.void.random_1",
+          "brush_effect_id": 3014,
+          "brush_effect_ids": [
+            3014
+          ],
+          "brush_effect_candidate_ids": [
+            3014
+          ],
+          "brush_effect_id_status": "unique",
+          "brush_effect_id_source": "catalog_mapping",
+          "brush_effect_table": "S8_Gameplay_SelectableEffect"
+        }
+      ],
+      "placement": null,
+      "paint_observation": null,
+      "samples_queued": 2,
+      "evidence_since": 1796361092.5181494,
+      "observation_epoch": 7,
+      "last_visible_at": 1796361094.1951191,
+      "confirm_rect": [
+        1410,
+        821,
+        240,
+        71
+      ],
+      "selection_candidate": null,
+      "storage_mode": "validation",
+      "storage_warning": null,
+      "canonical_affix_id": null,
+      "brush_effect_id": null,
+      "brush_effect_ids": [],
+      "brush_effect_candidate_ids": [],
+      "brush_effect_id_status": "unknown",
+      "brush_effect_id_source": null,
+      "brush_effect_table": "S8_Gameplay_SelectableEffect",
+      "selected": null,
+      "brush_type": null,
+      "brush_code": null,
+      "confirmation_checks": {
+        "panel": {
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361093.0873375
+        }
+      },
+      "confirmation_trace": [
+        {
+          "route": "panel",
+          "reason": "text_verified_after_border_miss",
+          "ts": 1796361093.0873375
+        }
+      ],
+      "close_reason": "cards_changed"
+    }
+  ],
+  "events": [
+    {
+      "received_at": 1796361020.340258,
+      "kind": "into",
+      "name": "S8_HZXY_DrawPaper_Into",
+      "game_time": "2026-12-04T13:10:17.470000+08:00"
+    },
+    {
+      "received_at": 1796361035.5974782,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:10:35.408000+08:00"
+    },
+    {
+      "received_at": 1796361039.6657948,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:10:39.487000+08:00"
+    },
+    {
+      "received_at": 1796361055.1342568,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:10:54.432000+08:00"
+    },
+    {
+      "received_at": 1796361058.586993,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:10:57.997000+08:00"
+    },
+    {
+      "received_at": 1796361079.612401,
+      "kind": "into",
+      "name": "S8_HZXY_DrawPaper_Into",
+      "game_time": "2026-12-04T13:11:19.301000+08:00"
+    },
+    {
+      "received_at": 1796361091.043485,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:11:30.766000+08:00"
+    },
+    {
+      "received_at": 1796361095.6541982,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:11:35.170000+08:00"
+    },
+    {
+      "received_at": 1796361110.1231854,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:11:49.303000+08:00"
+    },
+    {
+      "received_at": 1796361111.425958,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:11:50.996000+08:00"
+    },
+    {
+      "received_at": 1796361121.851457,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:11:59.869000+08:00"
+    },
+    {
+      "received_at": 1796361130.3515847,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:06.010000+08:00"
+    },
+    {
+      "received_at": 1796361139.7292714,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:16.352000+08:00"
+    },
+    {
+      "received_at": 1796361139.742198,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:18.389000+08:00"
+    },
+    {
+      "received_at": 1796361145.1793818,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:24.721000+08:00"
+    },
+    {
+      "received_at": 1796361147.11681,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:26.210000+08:00"
+    },
+    {
+      "received_at": 1796361160.8274977,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:39.651000+08:00"
+    },
+    {
+      "received_at": 1796361165.8640738,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:12:42.968000+08:00"
+    },
+    {
+      "received_at": 1796361184.0727575,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:13:03.192000+08:00"
+    },
+    {
+      "received_at": 1796361187.7045252,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:13:06.822000+08:00"
+    },
+    {
+      "received_at": 1796361208.4563901,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:13:26.258000+08:00"
+    },
+    {
+      "received_at": 1796361208.4584062,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:13:27.692000+08:00"
+    },
+    {
+      "received_at": 1796361221.486569,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:13:40.870000+08:00"
+    },
+    {
+      "received_at": 1796361223.8996842,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:13:43.462000+08:00"
+    },
+    {
+      "received_at": 1796361230.015534,
+      "kind": "finish",
+      "name": "S8_HZXY_DrawPaper_Draw_Finish",
+      "game_time": "2026-12-04T13:13:49.865000+08:00"
+    },
+    {
+      "received_at": 1796361233.8975725,
+      "kind": "into",
+      "name": "S8_HZXY_DrawPaper_Into",
+      "game_time": "2026-12-04T13:13:52.864000+08:00"
+    },
+    {
+      "received_at": 1796361253.5036247,
+      "kind": "brush_click",
+      "name": "S8_HZXY_DrawPaper_Brushwork_Click",
+      "game_time": "2026-12-04T13:14:11.095000+08:00"
+    },
+    {
+      "received_at": 1796361278.7384973,
+      "kind": "into",
+      "name": "S8_HZXY_DrawPaper_Into",
+      "game_time": "2026-12-04T13:14:36.587000+08:00"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ from .models import Rect
 ROOT = Path("runtime/brush_evidence")
 VERSION = "brush-evidence-v1"
 DEFAULT_MAX_BYTES = 128 * 1024 * 1024
+SAMPLE_INTERVAL = .12
 
 
 def _clean(text):
@@ -391,8 +392,7 @@ def _selection_precedes_event(record, event_ts):
             and visual.get("index") == record["selected_index"]
             and visual.get("validated_at") == selected_at
             and visual.get("first_seen", float("inf")) <= event_ts
-            and 0 <= selected_at-visual.get("first_seen", 0) <= .5
-            and selected_at-event_ts <= .25)
+            and visual.get("ts", 0) >= event_ts)
 
 
 class ChoiceTracker:
@@ -414,6 +414,7 @@ class ChoiceTracker:
         self.visual_count = 0
         self.visual_first_seen = None
         self.visual_validated_at = None
+        self.visual_last_seen = 0.0
         self.click_diagnostics = {}
         self.board_signature = None
         self.board_rect = None
@@ -421,6 +422,7 @@ class ChoiceTracker:
         self.paint_confirmation_candidate = None
         self.paint_visual = None
         self.observation_epoch = 0
+        self.game_logs = []
 
     def observe(self, cards, rects, confirm, *, geometry, session, ts):
         """Return (choice_id, should_retain_sample). Called before any OCR."""
@@ -492,10 +494,20 @@ class ChoiceTracker:
             record["frame_size"] = list(geometry[-2:])
             record["confirm_rect"] = _rect(confirm)
             self._visual_selection(record, cards, ts)
+            # A captured offer may be processed after its confirmation log.
+            # Replay unmatched events by occurrence time once the offer exists.
+            for logged in list(self.game_logs):
+                if logged[0] == session and record["observed_at"] <= logged[1] <= ts+1.5:
+                    self.observe_game_log(*logged)
             self._reconcile_game_log(record, ts)
-            retain = record["samples_queued"] == 0 or (
+            selected = (record.get("selection_candidate") or {}).get("index")
+            retain_selection = (selected is not None and selected != record.get("retained_selection_index")
+                                and record["samples_queued"] < 4)
+            retain = retain_selection or record["samples_queued"] == 0 or (
                 record["samples_queued"] < 2 and ts - record["observed_at"] >= .4)
             if retain:
+                if selected is not None:
+                    record["retained_selection_index"] = selected
                 record["samples_queued"] += 1
                 self._write(record)
             return self.active, retain
@@ -503,11 +515,19 @@ class ChoiceTracker:
     def _visual_selection(self, record, cards, ts):
         index = selected_card(cards)
         continuous = (index is not None and index == self.visual_candidate
-                      and self.visual_count > 0)
+                      and self.visual_count > 0 and 0 <= ts-self.visual_last_seen <= .75)
         self.visual_count = self.visual_count + 1 if continuous else 1
         if not continuous:
             self.visual_first_seen, self.visual_validated_at = ts, None
         self.visual_candidate = index
+        self.visual_last_seen = ts
+        if index is not None:
+            history = record.setdefault("selection_history", [])
+            if history and history[-1]["index"] == index:
+                history[-1]["last_seen"] = ts
+            else:
+                history.append({"index": index, "first_seen": ts, "last_seen": ts})
+                del history[:-16]
         if record.get("confirmed_at") is None:
             # One unique three-edge frame is evidence, but is not a confirmed
             # selection. Preserve it for independent log + closure reconciliation.
@@ -541,7 +561,7 @@ class ChoiceTracker:
         # reuse rectangles merely because the window stayed the same size.
         h, w = frame.shape[:2]
         fallback = None
-        for padding in (0., .08):
+        for padding in (0., .08, .16):
             rects = tuple(Rect(r.x, r.y-round(r.h*padding), r.w,
                                r.h+2*round(r.h*padding)) for r in self.rects)
             if any(r.x < 0 or r.y < 0 or r.right > w or r.bottom > h for r in rects):
@@ -747,14 +767,20 @@ class ChoiceTracker:
         if name != "S8_HZXY_DrawPaper_Brushwork_Click":
             return
         with self.lock:
+            logged = (session, event_ts, received_at, name)
+            if logged not in self.game_logs:
+                self.game_logs.append(logged)
+                del self.game_logs[:-64]
             record = next((r for r in reversed(list(self.records.values()))
                            if r["session"] == session and r["observed_at"] <= event_ts), None)
             if record is None:
                 record = next((r for r in reversed(list(self.records.values())) if r["session"] == session), None)
             if not record or record.get("status") == "confirmed":
                 return
-            if not 0 <= received_at-event_ts <= 3:
-                self._confirmation_check(record, "game_log", "stale_game_event", received_at,
+            # Delivery can be delayed by the UI/OCR. The occurrence timestamp
+            # must match this offer and its retained closure, not wall-clock age.
+            if received_at < event_ts:
+                self._confirmation_check(record, "game_log", "future_game_event", received_at,
                                          game_event_at=event_ts)
                 return
             previous = record.get("game_log_observation")
@@ -777,18 +803,39 @@ class ChoiceTracker:
                   and (selected_at is None or candidate["ts"] >= selected_at))
         if single:
             if not candidate["first_seen"] <= event_ts:
-                return None, "event_before_selection"
+                # The last selected card can still be rendered immediately
+                # after the game's confirmation log. Bind only that closing
+                # transition (one sampling interval), with no conflicting slot.
+                return self._closing_highlight_selection(record, candidate, event_ts)
             if event_ts-candidate["ts"] > .75:
                 return None, "stale_selection_frame"
             return {"index": candidate["index"], "selection_at": candidate["ts"],
                     "first_seen": candidate["first_seen"], "single_frame": True}, None
         if not _selection_precedes_event(record, event_ts):
+            if (record.get("selection_source") == "selection_frame"
+                    and candidate.get("index") == record.get("selected_index")
+                    and selected_at == visual.get("validated_at")
+                    and candidate.get("first_seen", 0) > event_ts):
+                return self._closing_highlight_selection(record, candidate, event_ts)
             return None, "event_before_selection"
         if (record.get("selection_source") == "selection_frame"
                 and abs(event_ts-visual.get("ts", 0)) > .75):
             return None, "stale_selection_frame"
         return {"index": record["selected_index"], "selection_at": selected_at,
                 "first_seen": visual.get("first_seen"), "single_frame": False}, None
+
+    @staticmethod
+    def _closing_highlight_selection(record, candidate, event_ts):
+        history = record.get("selection_history", [])
+        if (not 0 < candidate["first_seen"]-event_ts <= SAMPLE_INTERVAL
+                or not 0 <= candidate["ts"]-event_ts <= .75
+                or any(h["index"] != candidate["index"] for h in history)
+                or (record.get("selected_index") is not None
+                    and record["selected_index"] != candidate["index"])):
+            return None, "event_before_selection"
+        return {"index": candidate["index"], "selection_at": candidate["ts"],
+                "first_seen": candidate["first_seen"], "single_frame": candidate["frames"] == 1,
+                "closing_highlight": True}, None
 
     def _reconcile_game_log(self, record, ts):
         event = record.get("game_log_observation")
@@ -822,7 +869,8 @@ class ChoiceTracker:
         record["game_log_confirmation"] = {**event, "selected_index": selection["index"],
                                             "selection_first_seen": selection["first_seen"],
                                             "selection_validated_at": None if selection["single_frame"] else selection["selection_at"],
-                                            "single_frame": selection["single_frame"]}
+                                            "single_frame": selection["single_frame"],
+                                            "closing_highlight": bool(selection.get("closing_highlight"))}
         closure = record.get("panel_close_evidence") or {}
         if record.get("stage") == "direction":
             self._confirmation_check(record, "game_log", "different_choice_or_stage", ts)
@@ -833,10 +881,14 @@ class ChoiceTracker:
         if closed is None or not -.15 <= closed-event_ts <= 1.5:
             self._confirmation_check(record, "game_log", "no_timely_panel_close", ts)
             return
-        if selection["single_frame"]:
+        if selection.get("closing_highlight") and not event_ts <= selection["selection_at"] <= closed:
+            self._confirmation_check(record, "game_log", "highlight_outside_closing_transition", ts)
+            return
+        if selection["single_frame"] or selection.get("closing_highlight"):
             record.update(selected_index=selection["index"], selection_observed_at=selection["selection_at"],
                           selection_at=max(ts, event["received_at"], closure["verified_at"]),
-                          selection_source="single_selection_frame_and_game_log", clicked_at=None)
+                          selection_source=("closing_highlight_and_game_log" if selection.get("closing_highlight")
+                                            else "single_selection_frame_and_game_log"), clicked_at=None)
         if self.active == record["choice_id"]:
             self._finish(closure["verified_at"], "panel_closed")
         record.update(confirmed_at=record["closed_at"], resolved_at=max(ts, event["received_at"], closure["verified_at"]),
@@ -1313,6 +1365,7 @@ class BrushEvidenceService:
         self._recovered_samples = set()
         self._recovery_pending = True
         self._status_written_at = 0.0
+        self._pending_game_events = []
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -1342,12 +1395,18 @@ class BrushEvidenceService:
         if self.worker is not None:
             self.worker.join(timeout=5)
 
-    def context(self, session, snapshot, *, capture=None):
+    def context(self, session, snapshot, *, capture=None, boundary=False):
         with self.tracker.lock:
             try:
-                if self.session != session:
+                if boundary or self.session != session:
                     self.tracker.boundary(time.time())
                     self.session = session
+                    if session is None:
+                        self._pending_game_events.clear()
+                    else:
+                        for event, received_at in self._pending_game_events:
+                            self.tracker.observe_game_log(session, event.game_time.timestamp(), received_at, event.name)
+                        self._pending_game_events.clear()
                 window = capture.window if capture is not None else None
                 geometry = ((window.hwnd, window.left, window.top, window.width, window.height)
                             if window is not None else None)
@@ -1364,10 +1423,14 @@ class BrushEvidenceService:
 
     def game_events(self, events):
         with self.tracker.lock:
-            if self.session is None or self.stop_event.is_set():
+            if self.stop_event.is_set():
                 return
             for event in events:
                 if event.kind != "brush_click" or event.game_time is None:
+                    continue
+                if self.session is None:
+                    self._pending_game_events.append((event, time.time()))
+                    del self._pending_game_events[:-16]
                     continue
                 try:
                     self.tracker.observe_game_log(self.session, event.game_time.timestamp(), time.time(), event.name)
@@ -1451,14 +1514,20 @@ class BrushEvidenceService:
                 if geometry != last_geometry:
                     hint, board = None, None
                 last_geometry = geometry
-                hint, found = detect_cards(frame, hint)
+                # Both card texts prove the cached location on this frame.
+                # Avoid re-fitting the entire board while the same offer is up;
+                # a short selection highlight otherwise falls between captures.
+                with self.tracker.lock:
+                    found = self.tracker.recover_visible_cards(frame, geometry, board)
+                if found is None:
+                    hint, found = detect_cards(frame, hint)
+                    if hint is not None:
+                        scale = min(1., 1280/frame.shape[1])
+                        board = Rect(*(round(v/scale) for v in (hint.x, hint.y, hint.w, hint.h)))
+                    else:
+                        board = None
                 # Non-consuming click feed; board recorder keeps its own queue.
                 clicks = [c for c in self.monitor.since(self.last_click) if c.ts <= ts]
-                if hint is not None:
-                    scale = min(1., 1280/frame.shape[1])
-                    board = Rect(*(round(v/scale) for v in (hint.x, hint.y, hint.w, hint.h)))
-                else:
-                    board = None
                 self._accept_sample(frame, found, geometry, ts, session, clicks, board=board)
             except Exception as exc:
                 self.last_error = f"capture:{type(exc).__name__}:{exc}"
@@ -1467,16 +1536,17 @@ class BrushEvidenceService:
                     self._publish_status(time.time())
                 except OSError as exc:
                     self.last_error = f"status:{type(exc).__name__}:{exc}"
-            self.stop_event.wait(max(.01, .12-(time.monotonic()-started)))
+            self.stop_event.wait(max(.01, SAMPLE_INTERVAL-(time.monotonic()-started)))
 
     def _accept_sample(self, frame, found, geometry, ts, session, clicks, *, board=None):
         """Process a capture only under its original session and window geometry."""
         with self.tracker.lock:
             if session != self.session or session is None or self.stop_event.is_set():
                 return
-            if not found:
-                found = self.tracker.recover_visible_cards(frame, geometry, board)
-                if found:
+            if self.tracker.active is not None:
+                recovered = self.tracker.recover_visible_cards(frame, geometry, board)
+                if recovered:
+                    found = recovered
                     record = self.tracker.records[self.tracker.active]
                     self.tracker._confirmation_check(record, "panel", "text_verified_after_border_miss", ts)
             if found:

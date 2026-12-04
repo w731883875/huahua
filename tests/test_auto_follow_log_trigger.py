@@ -94,8 +94,12 @@ def _app(
     auto_follow: bool = True,
 ) -> SimpleNamespace:
     scheduled: list[tuple[int, object]] = []
+    import threading
+    from huahua_assistant.run_recorder import AutomaticRunRecorder
     _RECORDER.reset_mock()
     stub = SimpleNamespace(
+        _recording_lock=threading.RLock(),
+        run_recorder=AutomaticRunRecorder(path=None),
         game_log_watcher=watcher,
         auto_follow_pump=pump,
         auto_follow_var=_FakeVar(auto_follow),
@@ -121,6 +125,7 @@ def _app(
     )
     # 被调用的那几个方法本身也挂在 self 上，这里手动绑一下。
     stub._wake_auto_follow_pump = lambda: HuahuaApp._wake_auto_follow_pump(stub)
+    stub._route_recording_events = lambda events: HuahuaApp._route_recording_events(stub, events)
     stub._auto_follow_base_interval = lambda: HuahuaApp._auto_follow_base_interval(stub)
     stub._auto_follow_idle_interval = lambda: HuahuaApp._auto_follow_idle_interval(stub)
     stub._auto_follow_fallback_interval = lambda: HuahuaApp._auto_follow_fallback_interval(stub)
@@ -144,12 +149,13 @@ class ConsumeEventTests(unittest.TestCase):
         event = _event("brush_click")
         stub = _app(watcher=_FakeWatcher([event]), pump=_FakePump())
         stub.brush_evidence = SimpleNamespace(game_events=lambda events: received.extend(events),
-                                             context=lambda *args: cleared.append(args))
+                                             context=lambda *args, **kwargs: cleared.append(args),
+                                             evidence=lambda session: {"choices": []})
         HuahuaApp._consume_game_log_events(stub)
         self.assertEqual(received, [event])
         stub.game_log_watcher = _FakeWatcher([_event("into"), event])
         HuahuaApp._consume_game_log_events(stub)
-        self.assertEqual(received, [event])
+        self.assertEqual(received, [event, event])
         self.assertEqual(cleared, [(None, None)])
 
     def test_capture_event_switches_to_burst_and_schedules_a_wake(self) -> None:

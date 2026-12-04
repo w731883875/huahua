@@ -2612,6 +2612,7 @@ class HuahuaApp(tk.Tk):
         self._maybe_start_new_run_from_board(scene, trigger="board_changed_after_finish")
 
         previous_scene = self.current_scene
+        previous_quality = self.last_capture_quality
         # 稳定化要在写入 current_scene **之前**做：后面所有判断（落子识别、对账、
         # 观测落盘）都读 current_scene，晚一步就会用抖动值算一遍再丢。
         scene = self._stabilize_scene(scene)
@@ -2659,7 +2660,10 @@ class HuahuaApp(tk.Tk):
             )
             self.install_plan = recommend_install_plan(self.current_state)
         recommendation_elapsed = time.perf_counter() - recommendation_started_at
-        quick_quality = _quick_capture_quality(scene, elapsed, capture_perf, capture_source=capture_source)
+        quick_quality = _quick_capture_quality(
+            scene, elapsed, capture_perf, capture_source=capture_source,
+            previous_scene=previous_scene, previous_quality=previous_quality,
+        )
         self.last_capture_quality = quick_quality
         self._update_fast_snapshot(
             snapshot_from_scene(scene, self.current_state),
@@ -2682,6 +2686,7 @@ class HuahuaApp(tk.Tk):
             capture_perf=capture_perf,
             capture_source=capture_source,
             recording_evidence=recording_evidence,
+            quality=quick_quality,
         )
         self._maybe_autosave_full_board(scene)
         high_value_notice = self._record_high_value_seen(
@@ -3404,8 +3409,10 @@ class HuahuaApp(tk.Tk):
         capture_perf: dict | None = None,
         capture_source: str | None = None,
         recording_evidence: dict | None = None,
+        quality: dict | None = None,
     ) -> bool:
-        quality = _quick_capture_quality(scene, elapsed, capture_perf, capture_source=capture_source)
+        if quality is None:
+            quality = _quick_capture_quality(scene, elapsed, capture_perf, capture_source=capture_source)
         step = _compact_real_capture_step(
             scene=scene,
             state=state,
@@ -8284,12 +8291,61 @@ def _capture_quality_gate(scene: SceneObservation, backpack: tuple[Paint, ...]) 
     }
 
 
+def _terminal_board_continuity(scene, previous_scene, previous_quality, source):
+    """A filled board legitimately has no current-paint or backpack panel.
+
+    Verify its transition from the immediately preceding trusted game frame;
+    a lone board-looking screenshot or an unrelated desktop cannot qualify.
+    """
+    if (capture_kind(source) != CAPTURE_KIND_WINDOW_REGION
+            or previous_scene is None or not _quality_is_trusted_for_trajectory(previous_quality)
+            or previous_quality.get("capture_source") != source
+            or not 0 <= time.time()-previous_quality.get("observed_at", 0) <= 3
+            or scene.brush_options is not None
+            or min(scene.board.score, previous_scene.board.score) < .78):
+        return None
+    before, after = previous_scene.board, scene.board
+    if (len(before.tiles) != 36 or len(after.tiles) != 36
+            or max(abs(getattr(before.rect, k)-getattr(after.rect, k)) for k in ("x", "y", "w", "h"))
+               > min(before.rect.w, before.rect.h)*.03):
+        return None
+    old = {(t.row, t.col): t for t in before.tiles}
+    new = {(t.row, t.col): t for t in after.tiles}
+    positions = {(r, c) for r in range(6) for c in range(6)}
+    if set(old) != positions or set(new) != positions:
+        return None
+    allowed = {TileState.PAINT, TileState.BLOCKED, TileState.VOID}
+    if (any(t.state not in allowed for t in new.values())
+            or sum(t.state == TileState.PAINT for t in old.values()) < 12
+            or not 0 <= sum(t.state == TileState.BLANK for t in old.values()) <= 2):
+        return None
+    same_paints = 0
+    filled = 0
+    for position, tile in new.items():
+        prior = old[position]
+        if prior.state == TileState.BLANK and tile.state == TileState.PAINT:
+            filled += 1
+        elif prior.state != tile.state:
+            return None
+        if prior.state == tile.state == TileState.PAINT:
+            if (prior.paint_category == tile.paint_category != PaintCategory.UNKNOWN
+                    and (not prior.paint_subtype or not tile.paint_subtype
+                         or prior.paint_subtype == tile.paint_subtype)):
+                same_paints += 1
+    if same_paints < 12:
+        return None
+    return {"kind": "trusted_board_filled", "filled_cells": filled,
+            "same_paint_cells": same_paints, "terrain_unchanged": True}
+
+
 def _quick_capture_quality(
     scene: SceneObservation,
     elapsed: float,
     capture_perf: dict | None = None,
     *,
     capture_source: str | None = None,
+    previous_scene: SceneObservation | None = None,
+    previous_quality: dict | None = None,
 ) -> dict:
     board_score = round(float(scene.board.score), 3)
     unknown_tiles = sum(1 for tile in scene.board.tiles if tile.state == TileState.UNKNOWN)
@@ -8309,13 +8365,14 @@ def _quick_capture_quality(
         and len(scene.backpack.paints) >= 5
         and board_score >= 0.72
     )
-    if _capture_source_can_include_overlays(source) and not (strong_start_scene or strong_active_scene):
+    terminal_evidence = _terminal_board_continuity(scene, previous_scene, previous_quality, source)
+    if _capture_source_can_include_overlays(source) and not (strong_start_scene or strong_active_scene or terminal_evidence):
         reasons.append("capture_source_composited")
     if board_score < min_board:
         reasons.append(f"board={board_score:.2f}")
     if unknown_tiles > max_unknown_tiles:
         reasons.append(f"unknown_tiles={unknown_tiles}")
-    reason = "quick_board_reuse"
+    reason = "terminal_board_continuity" if terminal_evidence else "quick_board_reuse"
     if not reasons and unknown_tiles:
         reason = f"quick_board_reuse_with_{unknown_tiles}_unknown"
     payload = {
@@ -8328,6 +8385,8 @@ def _quick_capture_quality(
         "unknown_tiles": unknown_tiles,
         "perf": capture_perf or {},
         "capture_source": source,
+        "observed_at": time.time(),
+        "terminal_evidence": terminal_evidence,
         # 本帧用的标定是哪一组、窗口到底多大。2026-11-23 那次「昨天稳定、
         # 今天全错但自评分没掉」就是缺这一项才查不出来：棋盘定位是按窗口
         # 尺寸分别标定的，没有匹配尺寸时会**静默**回落到内置默认比例，

@@ -2103,6 +2103,7 @@ def _current_payload(current: FastCurrentPaint | None) -> dict[str, Any] | None:
         # 笔触效果正文在**笔触表**（S8_Gameplay_SelectableEffect）里的候选 ID。
         # 两张表 ID 撞号但语义不同（1101 在两张表里完全是两回事），所以分开记。
         "brush_effect_id": _brush_effect_ids(current.brush_effect_text),
+        "brush_effect_candidate_ids": _brush_effect_candidates(current.brush_effect_text),
         "brush_effect_source": "brush_section" if current.brush_effect_text else None,
     }
 
@@ -2117,11 +2118,18 @@ def _plot_effect_ids(text: str | None) -> list[int]:
 
 
 def _brush_effect_ids(text: str | None) -> list[int]:
+    from .codes import preferred_brush_effect_ids
+
+    return preferred_brush_effect_ids(_brush_effect_candidates(text))
+
+
+def _brush_effect_candidates(text: str | None) -> list[int]:
     if not text:
         return []
-    from .codes import brush_effect_ids
+    from .codes import brush_effect_ids, brush_effect_identity
 
-    return list(brush_effect_ids(text))
+    exact = brush_effect_identity(text)["brush_effect_candidate_ids"]
+    return exact or list(brush_effect_ids(text))
 
 
 def _resolve_pending_affix(

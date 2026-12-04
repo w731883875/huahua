@@ -66,24 +66,36 @@ def canonical_affix_id(affix: AffixRule | str | None) -> str | None:
     return resolved.canonical_affix_id if resolved is not None else None
 
 
+def preferred_brush_effect_ids(ids):
+    """Use the sole standard brush row when the catalog also has aliases."""
+    candidates = sorted(set(ids))
+    standard = [value for value in candidates if 1000 <= value < 4000]
+    return standard if len(candidates) > 1 and len(standard) == 1 else candidates
+
+
 def brush_effect_identity(affix: AffixRule | str | None,
                           brush_type: BrushType | str | None = None) -> dict:
-    """Serialize selectable-effect identity without inventing a unique table row.
+    """Serialize selectable effects using the user's preferred standard ID.
 
     Recognition yields card text, not a protocol ID. Some identical effects have
-    several official rows; preserve all of them and leave the scalar ID null.
+    several official rows. Prefer its sole 1xxx/2xxx/3xxx row for storage, while
+    retaining every original candidate and the explicit normalization policy.
     Exact catalog aliases only: no fuzzy text match in saved choice identity.
     """
     resolved = resolve_affix(affix, brush_type)
     ids = sorted(set(resolved.official_ids)) if resolved is not None else []
     if isinstance(affix, str) and affix.strip().isdigit() and int(affix.strip()) in ids:
         ids = [int(affix.strip())]
+    candidates = list(ids)
+    ids = preferred_brush_effect_ids(ids)
+    preferred = ids != candidates
     return {
         "canonical_affix_id": resolved.canonical_affix_id if resolved else None,
         "brush_effect_id": ids[0] if len(ids) == 1 else None,
         "brush_effect_ids": ids,
+        "brush_effect_candidate_ids": candidates,
         "brush_effect_id_status": "unique" if len(ids) == 1 else "ambiguous" if ids else "unknown",
-        "brush_effect_id_source": "catalog_mapping" if ids else None,
+        "brush_effect_id_source": "catalog_prefer_standard_id" if preferred else "catalog_mapping" if ids else None,
         "brush_effect_table": "S8_Gameplay_SelectableEffect",
     }
 

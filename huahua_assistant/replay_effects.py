@@ -67,7 +67,7 @@ def selection_evidence(step: dict) -> dict:
                          "ts": selected.get("ts")}, confidence=payload.get("confidence"))
     # Old saves remain unknown here; do not silently turn a present-day lookup
     # into an ID allegedly recorded during that historical game.
-    for key in ("canonical_affix_id", "brush_effect_id", "brush_effect_ids",
+    for key in ("canonical_affix_id", "brush_effect_id", "brush_effect_ids", "brush_effect_candidate_ids",
                 "brush_effect_id_status", "brush_effect_id_source", "brush_effect_table"):
         result[key] = payload.get(key)
     observed = payload.get("observed_current") or {}

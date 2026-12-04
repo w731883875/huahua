@@ -48,8 +48,8 @@ class RecordingEvidenceTest(unittest.TestCase):
         choices = [e for e in result.evidence['events'] if e['event'] == 'affix_choice_resolved']
         self.assertEqual(choices[0]['payload']['selected'], '自身提升1级')
         self.assertEqual(choices[0]['payload']['source'], 'captured_click')
-        self.assertIsNone(choices[0]['payload']['brush_effect_id'])
-        self.assertEqual(choices[0]['payload']['brush_effect_ids'], [2001, 4006])
+        self.assertEqual(choices[0]['payload']['brush_effect_id'], 2001)
+        self.assertEqual(choices[0]['payload']['brush_effect_ids'], [2001])
         # The UI only receives the next frame; the full evidence remains available.
         latest = self.recorder.process(_snapshot(self.tiles), observed_at=103)
         self.assertEqual(latest.evidence, result.evidence)
@@ -86,8 +86,8 @@ class RecordingEvidenceTest(unittest.TestCase):
         self.assertEqual(chosen['payload']['selected'], '自身提升1级')
         self.assertEqual(chosen['payload']['source'], 'buffered_click')
         self.assertEqual(chosen['payload']['confidence'], .90)
-        self.assertIsNone(chosen['payload']['brush_effect_id'])
-        self.assertEqual(chosen['payload']['brush_effect_ids'], [2001, 4006])
+        self.assertEqual(chosen['payload']['brush_effect_id'], 2001)
+        self.assertEqual(chosen['payload']['brush_effect_ids'], [2001])
 
     def test_official_identity_survives_disk_archive_and_replay(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -116,11 +116,13 @@ class RecordingEvidenceTest(unittest.TestCase):
         self.assertEqual(selected['brush_effect_id'], 1011)
         self.assertEqual(selected['source'], 'captured_click')
 
-    def test_id_ambiguity_and_unknowns_do_not_become_unique(self):
+    def test_duplicate_ids_prefer_standard_and_unknowns_stay_unknown(self):
         ambiguous = brush_effect_identity('转变自身的作用方向为横向')
-        self.assertEqual(ambiguous['brush_effect_ids'], [1002, 4001])
-        self.assertIsNone(ambiguous['brush_effect_id'])
-        self.assertEqual(ambiguous['brush_effect_id_status'], 'ambiguous')
+        self.assertEqual(ambiguous['brush_effect_ids'], [1002])
+        self.assertEqual(ambiguous['brush_effect_candidate_ids'], [1002, 4001])
+        self.assertEqual(ambiguous['brush_effect_id'], 1002)
+        self.assertEqual(ambiguous['brush_effect_id_status'], 'unique')
+        self.assertEqual(ambiguous['brush_effect_id_source'], 'catalog_prefer_standard_id')
         self.assertEqual(brush_effect_identity('调色目标的进度要求减少2')['brush_effect_id'], 1011)
         for text in ('没有这一种笔触', '使纵向的玩法颜料提升2级'):
             self.assertEqual(brush_effect_identity(text)['brush_effect_ids'], [])

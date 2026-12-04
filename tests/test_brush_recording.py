@@ -94,8 +94,9 @@ class MatchTest(unittest.TestCase):
         result = match_card(['当前颜料可放置在阻挡地块'])
         self.assertEqual(result['brush_effect_id'], 3010)
         diagonal = match_card(['作用方向改为斜对角'])
-        self.assertIsNone(diagonal['brush_effect_id'])
-        self.assertEqual(diagonal['brush_effect_ids'], [1005, 4003])
+        self.assertEqual(diagonal['brush_effect_id'], 1005)
+        self.assertEqual(diagonal['brush_effect_ids'], [1005])
+        self.assertEqual(diagonal['brush_effect_candidate_ids'], [1005, 4003])
 
     def test_partial_numbers_are_not_guessed(self):
         self.assertIsNone(match_card(['将纵向范围中最近个阻挡地块转变为空白地块'])['name'])
@@ -371,7 +372,7 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(record['brush_effect_id'], 1012)
         self.assertEqual(record['canonical_affix_id'], 'transform.match_required.minus_3')
         self.assertEqual(record['source'], 'selection_frame_and_confirm')
-        self.assertEqual(record['cards'][0]['brush_effect_ids'], [1002, 4001])
+        self.assertEqual(record['cards'][0]['brush_effect_ids'], [1002])
         service = BrushEvidenceService(MouseClickMonitor(), store=self.store)
         service.tracker = self.tracker
         self.assertEqual(service.evidence('s1')['choices'][0]['brush_effect_id'], 1012)

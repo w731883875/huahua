@@ -1,0 +1,697 @@
+{
+  "note": "Original record and trace; tests construct board pixels because closing frames were not retained. Terminal after-state is constructed from the saved state string, not an original screenshot.",
+  "choice": {
+    "choice_id": "9e7d716af7d342e0833bfb646c46c0a1",
+    "session": "20261203-222912-129702",
+    "recognizer_revision": "0b82af3b1fc527a0",
+    "observed_at": 1796308180.4950244,
+    "last_visible_at": 1796308186.0814848,
+    "closed_at": 1796308186.2835627,
+    "selected_index": 1,
+    "selection_at": 1796308185.0028977,
+    "cards": [
+      {
+        "name": "将横向范围中最近1个阻挡地块转变为空白地块",
+        "stage": "effect",
+        "score": 1.0,
+        "margin": null,
+        "match_method": "exact_alias",
+        "canonical_affix_id": "spread.clear_scope.blocked.horizontal.random_1",
+        "brush_effect_id": 3002,
+        "brush_effect_ids": [
+          3002
+        ],
+        "brush_effect_id_status": "unique",
+        "brush_effect_id_source": "catalog_mapping",
+        "brush_effect_table": "S8_Gameplay_SelectableEffect"
+      },
+      {
+        "name": "将纵向范围中最近1个阻挡地块转变为空白地块",
+        "stage": "effect",
+        "score": 1.0,
+        "margin": null,
+        "match_method": "exact_alias",
+        "canonical_affix_id": "spread.clear_scope.blocked.vertical.random_1",
+        "brush_effect_id": 3003,
+        "brush_effect_ids": [
+          3003
+        ],
+        "brush_effect_id_status": "unique",
+        "brush_effect_id_source": "catalog_mapping",
+        "brush_effect_table": "S8_Gameplay_SelectableEffect"
+      }
+    ],
+    "confirmation_trace": [
+      {
+        "route": "panel",
+        "reason": "text_verified_after_border_miss",
+        "ts": 1796308181.0989976
+      },
+      {
+        "route": "game_log",
+        "reason": "awaiting_panel_transition",
+        "ts": 1796308186.254295
+      },
+      {
+        "route": "panel_close",
+        "reason": "awaiting_second_board_frame",
+        "ts": 1796308186.2835627
+      },
+      {
+        "route": "backpack",
+        "reason": "backpack_not_detected",
+        "ts": 1796308186.2835627
+      },
+      {
+        "route": "panel_close",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 26,
+        "measured_cells": 26,
+        "reference_cells": 26,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308186.5701199
+      },
+      {
+        "route": "game_log",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 26,
+        "measured_cells": 26,
+        "reference_cells": 26,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308186.5701199
+      },
+      {
+        "route": "panel_close",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 25,
+        "measured_cells": 25,
+        "reference_cells": 25,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308187.2292116
+      },
+      {
+        "route": "game_log",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 25,
+        "measured_cells": 25,
+        "reference_cells": 25,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308187.2292116
+      },
+      {
+        "route": "paint_text",
+        "reason": "paint_icon_changed_or_unread",
+        "ts": 1796308186.6629324
+      },
+      {
+        "route": "panel_close",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 24,
+        "measured_cells": 24,
+        "reference_cells": 24,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308190.0511096
+      },
+      {
+        "route": "game_log",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 24,
+        "measured_cells": 24,
+        "reference_cells": 24,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308190.0511096
+      },
+      {
+        "route": "panel_close",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 25,
+        "measured_cells": 25,
+        "reference_cells": 25,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308190.597034
+      },
+      {
+        "route": "game_log",
+        "reason": "board_changed_or_unread",
+        "matching_board_cells": 25,
+        "measured_cells": 25,
+        "reference_cells": 25,
+        "reference_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "measured_rect": [
+          333,
+          254,
+          628,
+          628
+        ],
+        "ts": 1796308190.597034
+      },
+      {
+        "route": "panel_close",
+        "reason": "no_timely_panel_close",
+        "ts": 1796308191.0830007
+      },
+      {
+        "route": "game_log",
+        "reason": "no_timely_panel_close",
+        "ts": 1796308191.0830007
+      }
+    ],
+    "confirmation_checks": {
+      "panel": {
+        "reason": "text_verified_after_border_miss",
+        "ts": 1796308181.0989976
+      },
+      "game_log": {
+        "reason": "no_timely_panel_close",
+        "ts": 1796308191.0830007
+      },
+      "panel_close": {
+        "reason": "no_timely_panel_close",
+        "ts": 1796308191.0830007
+      },
+      "backpack": {
+        "reason": "backpack_not_detected",
+        "ts": 1796308186.2835627
+      },
+      "paint_text": {
+        "reason": "paint_icon_changed_or_unread",
+        "ts": 1796308186.6629324
+      }
+    }
+  },
+  "prior_step": {
+    "board": {
+      "blank": 1,
+      "blocked": 5,
+      "faded": 0,
+      "paint": 19,
+      "score": 0.836,
+      "states": "VVVPPVVKPPKPVPPKPPBPPPPPPPPPKKVPVVVV",
+      "void": 11
+    },
+    "quality": {
+      "capture_source": "window-screen:Torchlight: Infinite process:torchlight_infinite.exe backend:legacy method:mss-region content_failed:printwindow_skipped_directx",
+      "elapsed": 1.553,
+      "layout": {
+        "fallback_to_default": false,
+        "generation": 13,
+        "grid_support": 0.4437,
+        "height": 1030,
+        "matched": true,
+        "rect": [
+          333,
+          254,
+          630,
+          630
+        ],
+        "source": "image_grid",
+        "width": 1922
+      },
+      "mode": "quick_capture",
+      "ocr": false,
+      "ok": true,
+      "perf": {
+        "analysis": 1.44,
+        "capture": 0.1,
+        "capture_stages": {
+          "find_window": 0.0274,
+          "foreground_check": 0.0,
+          "total": 0.0995,
+          "window_content": 0.0,
+          "window_region": 0.0721
+        },
+        "full_refresh": 0.0,
+        "pump_interval": 0.1,
+        "record": 0.0074,
+        "record_events": [
+          "initial_inventory_filled"
+        ],
+        "record_phase": "playing",
+        "under_200ms": false,
+        "write": 0.0,
+        "write_gate": "untrusted_source:window_region"
+      },
+      "reason": "quick_board_reuse",
+      "score": 0.836,
+      "unknown_tiles": 0
+    },
+    "observed_tiles": [
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.712,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "矮人",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.678,
+        "l": 1,
+        "level_confidence": 0.7,
+        "s": "实验体",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.845,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "征战之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.678,
+        "l": 1,
+        "level_confidence": 0.7,
+        "s": "伊吉",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.845,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.682,
+        "l": 1,
+        "level_confidence": 0.7,
+        "s": "蛊虫",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.661,
+        "l": 1,
+        "level_confidence": 0.7,
+        "s": "沙怪",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.45,
+        "l": 3,
+        "level_confidence": 0.0,
+        "s": "赛季",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.847,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "机械之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.674,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "龙骨",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "B",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.694,
+        "l": 2,
+        "level_confidence": 0.0,
+        "s": "征战之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "狩猎之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "机械之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.756,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "鼠人",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.757,
+        "l": 1,
+        "level_confidence": 0.7,
+        "s": "觉醒者",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.98,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "征战之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.45,
+        "l": 3,
+        "level_confidence": 0.0,
+        "s": "赛季",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 7,
+        "level_confidence": 0.7,
+        "s": "征战之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.752,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "黑帮",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.822,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.84,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.714,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "矮人",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      }
+    ]
+  },
+  "prior_at": 1796308252.523411,
+  "rejected_terminal": {
+    "board": {
+      "blank": 0,
+      "blocked": 5,
+      "faded": 0,
+      "paint": 20,
+      "score": 0.839,
+      "states": "VVVPPVVKPPKPVPPKPPPPPPPPPPPPKKVPVVVV",
+      "void": 11
+    },
+    "quality": {
+      "capture_source": "window-screen:Torchlight: Infinite process:torchlight_infinite.exe backend:legacy method:mss-region content_failed:printwindow_skipped_directx",
+      "elapsed": 1.968,
+      "layout": {
+        "entries": 8,
+        "entry": null,
+        "fallback_to_default": true,
+        "height": 1030,
+        "matched": false,
+        "width": 1922
+      },
+      "mode": "quick_capture",
+      "ocr": false,
+      "ok": false,
+      "perf": {
+        "analysis": 1.855,
+        "capture": 0.08,
+        "capture_stages": {
+          "find_window": 0.0069,
+          "foreground_check": 0.0,
+          "total": 0.0795,
+          "window_content": 0.0,
+          "window_region": 0.0725
+        },
+        "full_refresh": 0.0,
+        "pump_interval": 1.5,
+        "record": 0.0234,
+        "record_events": [],
+        "record_phase": "playing",
+        "under_200ms": false,
+        "write": 0.0,
+        "write_gate": "untrusted_source:window_region"
+      },
+      "reason": "capture_source_composited",
+      "score": 0.839,
+      "unknown_tiles": 0
+    }
+  },
+  "rejected_at": 1796308254.5030317
+}

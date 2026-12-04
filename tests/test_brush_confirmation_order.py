@@ -171,7 +171,7 @@ class ConfirmationOrderTests(unittest.TestCase):
         self.event()
         result = self.result()
         self.assertAlmostEqual(self.received-self.event_ts, .9378516, places=5)
-        self.assertEqual(result['brush_effect_ids'], [2004, 4007])
+        self.assertEqual(result['brush_effect_ids'], [2004])
         self.assertLess(result['transition_evidence']['verified_at'], self.received)
         self.assertEqual(result['resolved_at'], self.received)
         self.assertIsNone(choice_at_time(result, self.received-.01)['selected'])
@@ -231,7 +231,7 @@ class ConfirmationOrderTests(unittest.TestCase):
         self.record, self.closed = old_record, old_close
         self.event()
         records = self.store.records()
-        self.assertEqual(records[old_key]['brush_effect_ids'], [2004, 4007])
+        self.assertEqual(records[old_key]['brush_effect_ids'], [2004])
         self.assertIsNone(records[new]['selected'])
 
     def test_reselection_after_event_cannot_confirm_old_slot(self):
@@ -248,7 +248,7 @@ class ConfirmationOrderTests(unittest.TestCase):
             self.sample(self.record['samples'][-1], ts=self.record['game_log_confirmation']['ts']-.01)
         self.close_pair()
         self.event()
-        self.assertEqual(self.result()['brush_effect_ids'], [2001, 4006])
+        self.assertEqual(self.result()['brush_effect_ids'], [2001])
 
     def test_late_ocr_resolves_already_verified_single_frame_choice(self):
         self.offer(ocr=False)
@@ -275,7 +275,7 @@ class ConfirmationOrderTests(unittest.TestCase):
             self.event()
             recorder.record_brush_choices(self.service.evidence(self.session)['choices'])
         recorder.record_brush_choices(self.service.evidence(self.session)['choices'])
-        self.assertEqual([e['payload']['brush_effect_ids'] for e in recorder._events], [[3010], [2004, 4007], [1009, 4004]])
+        self.assertEqual([e['payload']['brush_effect_ids'] for e in recorder._events], [[3010], [2004], [1009]])
 
     def test_id_only_mode_preserves_evidence_without_new_images(self):
         with patch.object(EvidenceStore, 'audit', return_value={'eligible': True}):

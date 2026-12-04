@@ -137,7 +137,7 @@ class RemainingConfirmationTests(unittest.TestCase):
         self.absent(board=Rect(150, 200, 600, 600))
         result = self.store.records()[key]
         self.assertEqual(result['status'], 'confirmed')
-        self.assertEqual(result['brush_effect_ids'], [2004,4007])
+        self.assertEqual(result['brush_effect_ids'], [2004])
         self.assertLess(result['transition_evidence']['measured_cells'], 28)
         self.assertEqual(result['transition_evidence']['reference_cells'], 36)
 
@@ -189,7 +189,7 @@ class RemainingConfirmationTests(unittest.TestCase):
             recorder.record_brush_choices(self.service.evidence(self.session)['choices'])
         recorder.record_brush_choices(self.service.evidence(self.session)['choices'])
         self.assertEqual([e['event'] for e in recorder._events], ['brush_choice_confirmed']*4)
-        self.assertEqual([e['payload']['brush_effect_ids'] for e in recorder._events], [[2015],[2004,4007],[2014],[2015]])
+        self.assertEqual([e['payload']['brush_effect_ids'] for e in recorder._events], [[2015],[2004],[2014],[2015]])
 
     def test_id_only_keeps_final_id_without_new_images(self):
         with patch.object(EvidenceStore,'audit',return_value={'eligible':True}):

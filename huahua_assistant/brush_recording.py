@@ -23,7 +23,7 @@ import numpy as np
 
 from . import windows_ocr
 from .brush_panel import BRUSH_DESCRIPTIONS, _affix_catalog_index, dice_similarity, lcs_ratio
-from .codes import brush_effect_identity, brush_code, resolve_affix
+from .codes import brush_effect_identity, brush_code, resolve_affix, preferred_brush_effect_ids
 from .models import Rect
 
 ROOT = Path("runtime/brush_evidence")
@@ -53,7 +53,12 @@ def recognizer_revision():
                                 ChoiceTracker.observe_game_log.__code__, ChoiceTracker.observe_logged_transition.__code__,
                                 ChoiceTracker._log_selection.__code__, ChoiceTracker._reconcile_game_log.__code__,
                                 ChoiceTracker.recover_visible_cards.__code__,
-                                paint_icon_signature.__code__, same_paint_icon.__code__))
+                                paint_icon_signature.__code__, same_paint_icon.__code__, visible_board_grid.__code__))
+    try:
+        source += Path(brush_effect_identity.__code__.co_filename).read_bytes().replace(b"\r\n", b"\n")
+    except OSError:
+        import marshal
+        source += marshal.dumps((brush_effect_identity.__code__, preferred_brush_effect_ids.__code__))
     return hashlib.sha256(source + repr(_affix_catalog_index()).encode()).hexdigest()[:16]
 
 
@@ -869,8 +874,17 @@ class ChoiceTracker:
             elif (closed is None or not 0 <= ts-record.get("last_visible_at", 0) <= 5
                   or record.get("close_reason") not in (None, "panel_closed")):
                 reason = "no_timely_panel_close"
-            elif same_cells < 28:
-                reason = "board_changed_or_unread"
+            if reason is None:
+                # A brush can legitimately recolour many/all cells. The game
+                # log establishes confirmation; current grid edges establish
+                # that the card closure stayed on the game board. Do this only
+                # inside a valid transition, never for expired/foreign records.
+                grid = visible_board_grid(frame, board, self.board_rect) if same_cells < 28 else None
+                comparison["board_identity_method"] = "current_grid" if grid else "appearance"
+                if grid:
+                    comparison["grid"] = grid
+                elif same_cells < 28:
+                    reason = "board_changed_or_unread"
             if reason:
                 record.pop("panel_close_evidence", None)
                 self._confirmation_check(record, "panel_close", reason, ts,
@@ -1197,6 +1211,26 @@ def detect_cards(frame, hint=None):
     return fitted.rect, (project(fitted.rect), tuple(project(r) for r in cards), project(confirm))
 
 
+def visible_board_grid(frame, board, reference):
+    """Measure the current lattice near the tracked game board, not tile colour."""
+    from .geometry import refine_grid
+
+    if (frame is None or board is None or reference is None
+            or not .9 <= board.w/max(1, reference.w) <= 1.1
+            or not .9 <= board.h/max(1, reference.h) <= 1.1
+            or abs(board.x-reference.x) > reference.w*.18
+            or abs(board.y-reference.y) > reference.h*.18):
+        return None
+    grid = refine_grid(frame, reference)
+    if (grid is None or grid.confidence < .20
+            or min(grid.line_support[i] for i in (0, 6, 7, 13)) < .08
+            or max(abs(getattr(grid.rect, k)-getattr(reference, k)) for k in ("x", "y", "w", "h"))
+               > min(reference.w, reference.h)*.03):
+        return None
+    return {"rect": _rect(grid.rect), "confidence": round(grid.confidence, 4),
+            "outer_support": [round(grid.line_support[i], 4) for i in (0, 6, 7, 13)]}
+
+
 def board_fingerprint(frame, board):
     if frame is None or board is None:
         return None
@@ -1344,6 +1378,7 @@ class BrushEvidenceService:
         # Crops/raw OCR stay in the sidecar once; do not copy them to every frame.
         fields = ("choice_id", "session", "stage", "status", "source", "observed_at", "closed_at",
                   "selected_index", "selected", "canonical_affix_id", "brush_effect_id", "brush_effect_ids",
+                  "brush_effect_candidate_ids",
                   "clicked_at", "confirmed_at",
                   "selection_at", "selection_source", "confirmation_source", "resolved_at",
                   "brush_type", "brush_code", "cards", "next_choice_id",

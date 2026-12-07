@@ -448,6 +448,7 @@ class AutomaticRunRecorder:
         self._awaiting_log_new_run = False
         self._pending_log_new_run: float | None = None
         self._pending_log_finish = False
+        self._terminal_snapshot: FastVisionSnapshot | None = None
         atexit.register(self.close)
 
     def process(
@@ -476,20 +477,23 @@ class AutomaticRunRecorder:
         now = time.time() if observed_at is None else float(observed_at)
         emitted: list[str] = []
         with self._lock:
+            if snapshot is not None and run_boundary != "new_run":
+                self._remember_terminal(snapshot)
             # A redraw often has no readable board. End the old run immediately
             # and keep the start pending until a new board actually arrives.
             if run_boundary == "new_run":
-                if self.phase in {"playing", "opening"} and self._last_snapshot is not None:
+                if self.phase in {"playing", "opening"}:
                     reason = "game_log_finish" if self._pending_log_finish else "game_log_new_run"
-                    emitted.extend(self._finish_run(self._last_snapshot, now, reason=reason))
-                self.phase = "waiting"
+                    emitted.extend(self._finish_run(self._terminal_snapshot or self._last_snapshot, now, reason=reason))
+                emitted.extend(self._start_run(None, now, reason="game_log_new_run"))
+                self.phase = "opening"
                 self._pending_log_new_run = now
                 self._pending_log_finish = False
                 self._awaiting_log_new_run = False
             elif run_boundary == "finished":
                 self._pending_log_finish = True
             if self._pending_log_finish:
-                final = snapshot
+                final = self._terminal_snapshot or snapshot
                 if (final is None and self._last_snapshot is not None
                         and self._last_snapshot.terrain_counts.get(TileState.BLANK.value, 0) == 0):
                     final = self._last_snapshot
@@ -519,7 +523,15 @@ class AutomaticRunRecorder:
 
             # 日志先说话：它比视觉硬，且不受「换盘那几帧被判成误读」的影响。
             if self._pending_log_new_run is not None:
-                emitted.extend(self._start_run(snapshot, now, reason="game_log_new_run"))
+                self.initial_board = _board_payload(snapshot)
+                self.initial_inventory = _backpack_payload(snapshot)
+                self._last_snapshot = snapshot
+                self._initial_paints = Counter(_paint_key(t) for t in snapshot.tiles
+                                              if t.state == TileState.PAINT.value)
+                emitted.append(self._emit("initial_board_observed", {
+                    "initial_board": self.initial_board,
+                    "initial_inventory": self.initial_inventory,
+                }, now))
                 self._pending_log_new_run = None
                 self.phase = "opening"
 
@@ -589,7 +601,7 @@ class AutomaticRunRecorder:
                     reason = "finish_button" if finish_visible else "no_blank_tiles"
                     # 结算盘面退回最后一张**可信**基准：这一帧若是入画画面（整帧作废），
                     # 拿它当 final_board 就等于把入画读数当成终局成绩（2026-11-18 实测）。
-                    final_snapshot = (
+                    final_snapshot = self._terminal_snapshot or (
                         self._last_snapshot
                         if self._frame_unreliable and self._last_snapshot is not None
                         else snapshot
@@ -678,13 +690,52 @@ class AutomaticRunRecorder:
             return {"settled": None, "error": None, "pending": 0}
         return dict(report)
 
-    def _start_run(self, snapshot: FastVisionSnapshot, now: float, *, reason: str) -> list[str]:
+    def _remember_terminal(self, snapshot: FastVisionSnapshot) -> None:
+        """Keep the last placement before settlement animation replaces terrain.
+
+        Stable-frame voting can lag several moves behind. Compare successive
+        observations, keeping terrain and existing paint identities unchanged.
+        This candidate is consumed only when the run is being finished.
+        """
+        before = self._observation_snapshot
+        if snapshot.terrain_counts.get("blank", 0) > 0 and snapshot.reliable:
+            self._terminal_snapshot = None
+        if (self.phase not in {"playing", "opening"} or before is None
+                or not before.reliable or snapshot.board_score < .78
+                or len(snapshot.tiles) != 36 or len(before.tiles) != 36
+                or not 0 < before.terrain_counts.get("blank", 0) <= 2
+                or snapshot.terrain_counts.get("blank", 0) != 0):
+            return
+        a, b = before.board_rect, snapshot.board_rect
+        if max(abs(a.x-b.x), abs(a.y-b.y), abs(a.w-b.w), abs(a.h-b.h)) > max(a.w, a.h)*.03:
+            return
+        same = 0
+        for old, new in zip(before.tiles, snapshot.tiles):
+            if (old.row, old.col) != (new.row, new.col):
+                return
+            if old.state == "blank":
+                if new.state != "paint" or new.paint_category not in {"monster", "gameplay"}:
+                    return
+            elif old.state == "paint":
+                if (new.state != "paint" or old.paint_category != new.paint_category
+                        or old.paint_subtype != new.paint_subtype
+                        or old.paint_is_treasure != new.paint_is_treasure):
+                    return
+                same += 1
+            elif old.state not in {"blocked", "void", "faded"} or old.state != new.state:
+                return
+        if same >= 12:
+            self._terminal_snapshot = snapshot
+
+    def _start_run(self, snapshot: FastVisionSnapshot | None, now: float, *, reason: str) -> list[str]:
         self.session_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "-" + uuid.uuid4().hex[:6]
         self.started_at = now
         self.sequence = 0
         self._finished_at = None
-        self.initial_board = _board_payload(snapshot)
-        self.initial_inventory = _backpack_payload(snapshot)
+        self.initial_board = _board_payload(snapshot) if snapshot else None
+        self.initial_inventory = _backpack_payload(snapshot) if snapshot else []
+        self._terminal_snapshot = None
+        self._observation_snapshot = None
         self._last_snapshot = snapshot
         self._brush_snapshot = None
         self._candidate_snapshot = None
@@ -715,11 +766,11 @@ class AutomaticRunRecorder:
         self._installed_paints = Counter()
         self._initial_paints = Counter(
             _paint_key(tile)
-            for tile in snapshot.tiles
+            for tile in (snapshot.tiles if snapshot else ())
             if tile.state == TileState.PAINT.value
         )
         self._force_count = 0
-        self.phase = "opening" if RegionKind.START_DRAWING.value in snapshot.regions else "playing"
+        self.phase = "opening" if snapshot is None or RegionKind.START_DRAWING.value in snapshot.regions else "playing"
         # 「中途接入」只认一件事：没看到开始画面，且棋盘上的颜料**多于**开局自带
         # 的那一块。多出来的那些只能是这一局已经落下的，才叫中途接入。
         attached_mid_run = (
@@ -827,10 +878,15 @@ class AutomaticRunRecorder:
             )
         return emitted
 
-    def _finish_run(self, snapshot: FastVisionSnapshot, now: float, *, reason: str) -> list[str]:
+    def _finish_run(self, snapshot: FastVisionSnapshot | None, now: float, *, reason: str) -> list[str]:
         if self.session_id is None or self.phase == "finished":
             return []
         emitted: list[str] = []
+        if (snapshot is not None and snapshot is self._terminal_snapshot
+                and self._last_snapshot is not None
+                and snapshot.board_signature != self._last_snapshot.board_signature):
+            emitted.extend(self._record_transition(self._last_snapshot, snapshot, now))
+            self._last_snapshot = snapshot
         if self._pending_affix is not None:
             emitted.append(
                 self._emit(
@@ -850,7 +906,7 @@ class AutomaticRunRecorder:
             "reason": reason,
             "duration": round(max(0.0, now - self.started_at), 3),
             "initial_board": self.initial_board,
-            "final_board": _board_payload(snapshot, self._level_peak, self._subtype_votes),
+            "final_board": _board_payload(snapshot, self._level_peak, self._subtype_votes) if snapshot else None,
             "initial_inventory": self.initial_inventory,
             "inferred_initial_paints": _counter_payload(self._initial_paints),
             "installed_paints": _counter_payload(self._installed_paints),
@@ -863,7 +919,7 @@ class AutomaticRunRecorder:
         #: 落盘的那条 ``run_finished`` 带了同样的 ``reason``；这里留一份给测试和界面读，
         #: 免得为了一个字符串去解析 jsonl。
         self._last_finish_reason = reason
-        self._last_finished_signature = snapshot.board_signature
+        self._last_finished_signature = snapshot.board_signature if snapshot else None
         self.phase = "finished"
         self._finished_at = now
         self._finish_frames = 0

@@ -53,6 +53,7 @@ def recognizer_revision():
                                 ChoiceTracker.observe_backpack.__code__, ChoiceTracker._confirm_from_paint.__code__,
                                 ChoiceTracker.observe_game_log.__code__, ChoiceTracker.observe_logged_transition.__code__,
                                 ChoiceTracker._log_selection.__code__, ChoiceTracker._reconcile_game_log.__code__,
+                                ChoiceTracker._timely_close.__code__,
                                 ChoiceTracker.recover_visible_cards.__code__,
                                 paint_icon_signature.__code__, same_paint_icon.__code__, visible_board_grid.__code__))
     try:
@@ -694,11 +695,22 @@ class ChoiceTracker:
         changes can never satisfy it.
         """
         previous = self.records.get(next_record.get("previous_choice_id"))
-        if previous and previous.get("confirmation_source") == "stage2_cards":
+        # A brief unreadable animation between stages is not another offer.
+        # Traverse only short, same-session, same-epoch unread fragments.
+        for _ in range(3):
+            if (not previous or previous.get("stage") != "unknown"
+                    or previous.get("session") != next_record.get("session")
+                    or previous.get("observation_epoch") != next_record.get("observation_epoch")
+                    or previous.get("close_reason") != "cards_changed"
+                    or previous.get("closed_at", 0)-previous["observed_at"] > .75):
+                break
+            previous = self.records.get(previous.get("previous_choice_id"))
+        if previous and previous.get("confirmation_source") in {"stage2_cards", "stage2_cards_and_game_log"}:
             previous.update(confirmed_at=None, confirmation_source=None)
             self._resolve(previous)
             self._write(previous)
         if (not previous or previous.get("stage") != "direction"
+                or previous.get("session") != next_record.get("session")
                 or next_record.get("stage") != "effect"
                 or next_record.get("ocr_category_conflict", next_record.get("ocr_conflict", False))
                 or previous.get("close_reason") != "cards_changed"):
@@ -711,6 +723,20 @@ class ChoiceTracker:
         if len(kinds) != 1 or len(indices) != 1:
             return
         index = indices[0]
+        interrupted = previous.get("observation_epoch") != next_record.get("observation_epoch")
+        if interrupted:
+            # An interruption alone cannot prove acceptance. Two recognized
+            # effects of the selected category plus exactly one logged Confirm
+            # across this short transition can corroborate it independently.
+            event = previous.get("game_log_observation") or {}
+            event_ts = event.get("ts", 0)
+            start, end = previous.get("last_visible_at", 0), next_record["observed_at"]
+            confirmations = {e[1] for e in self.game_logs if e[0] == previous["session"] and start <= e[1] <= end}
+            if (len(rules) != 2 or previous.get("selected_index") != index
+                    or previous.get("frame_size") != next_record.get("frame_size")
+                    or not 0 <= end-start <= 5 or not start <= event_ts <= previous["closed_at"]
+                    or confirmations != {event_ts} or _selection_conflicts(previous)):
+                return
         # One recognized next-stage card suffices only when it agrees with an
         # independently observed selection. Without that, require both slots.
         if len(rules) < 2 and previous.get("selected_index") != index:
@@ -718,7 +744,8 @@ class ChoiceTracker:
         if previous.get("selected_index") != index:
             previous.update(selection_at=previous["closed_at"], selection_source="stage2_cards", clicked_at=None)
         previous.update(selected_index=index, confirmed_at=previous["closed_at"],
-                        confirmation_source="stage2_cards", next_choice_id=next_record["choice_id"])
+                        confirmation_source=("stage2_cards_and_game_log" if interrupted else "stage2_cards"),
+                        next_choice_id=next_record["choice_id"])
         if previous.get("selection_at") is None:
             previous.update(selection_at=previous["closed_at"], selection_source="stage2_cards")
         self._resolve(previous)
@@ -790,6 +817,10 @@ class ChoiceTracker:
             record.pop("game_log_confirmation", None)
             self._reconcile_game_log(record, received_at)
             self._write(record)
+            if record.get("stage") == "direction":
+                for following in list(self.records.values()):
+                    if following["session"] == session and following.get("stage") == "effect" and following["observed_at"] >= event_ts:
+                        self._resolve_previous(following)
 
     def _log_selection(self, record, event_ts):
         """Return selection evidence without promoting a one-frame candidate."""
@@ -853,7 +884,7 @@ class ChoiceTracker:
             reason = "event_outside_choice"
         elif record.get("close_reason") not in (None, "panel_closed"):
             reason = "event_outside_close"
-        elif closed is not None and not -.15 <= closed-event_ts <= 1.5:
+        elif closed is not None and not self._timely_close(record, closed, event_ts):
             reason = "no_timely_panel_close"
         if reason:
             self._confirmation_check(record, "game_log", reason, ts, game_event_at=event_ts)
@@ -878,7 +909,7 @@ class ChoiceTracker:
         if not closure.get("verified_at"):
             self._confirmation_check(record, "game_log", "awaiting_panel_transition", ts)
             return
-        if closed is None or not -.15 <= closed-event_ts <= 1.5:
+        if closed is None or not self._timely_close(record, closed, event_ts):
             self._confirmation_check(record, "game_log", "no_timely_panel_close", ts)
             return
         if selection.get("closing_highlight") and not event_ts <= selection["selection_at"] <= closed:
@@ -897,6 +928,18 @@ class ChoiceTracker:
         self._resolve(record)
         self._confirmation_check(record, "game_log", "accepted", ts)
         self._write(record)
+
+    @staticmethod
+    def _timely_close(record, closed, event_ts):
+        if -.15 <= closed-event_ts <= 1.5:
+            return True
+        # Closure time is the first *sampled* absent frame, not when the game
+        # removed the cards. A slow sample brackets the transition. Reject if
+        # readable cards persisted well after confirmation, or the gap is huge.
+        last_visible = record.get("last_visible_at", 0)
+        return (event_ts-.75 <= last_visible <= event_ts+SAMPLE_INTERVAL*2
+                and 0 < closed-last_visible <= 5
+                and record.get("close_reason") in (None, "panel_closed"))
 
     def observe_logged_transition(self, frame, board, geometry, session, ts):
         """Retain two same-board absent frames even before the log is delivered."""
@@ -1230,12 +1273,24 @@ def _confirm_rect(image, board, panel):
     return max(candidates, key=lambda r:r.w*r.h) if candidates else None
 
 
-def detect_cards(frame, hint=None):
+def detect_cards(frame, hint=None, *, refresh_grid=True):
     """Measure edges at a consistent scale, then map to original capture pixels."""
     from .geometry import locate_grid, refine_grid, locate_brush_panel
     scale = min(1., 1280 / frame.shape[1])
     small = cv2.resize(frame, (round(frame.shape[1]*scale), round(frame.shape[0]*scale)),
                        interpolation=cv2.INTER_AREA)
+    project = lambda r:Rect(*(round(v/scale) for v in (r.x, r.y, r.w, r.h))) if r else None
+    if hint is not None:
+        # A new offer often exists for less time than a complete grid fit.
+        # Re-measure both card borders beside the previous board first. The
+        # caller invalidates this hint whenever window geometry changes.
+        nearby = locate_brush_panel(small, hint)
+        if nearby is not None:
+            panel, cards = nearby
+            return hint, (project(hint), tuple(project(r) for r in cards),
+                          project(_confirm_rect(small, hint, panel)))
+        if not refresh_grid:
+            return hint, None
     fitted = refine_grid(small, hint) if hint is not None else None
     if fitted is None:
         fitted = locate_grid(small)
@@ -1259,7 +1314,6 @@ def detect_cards(frame, hint=None):
         return fitted.rect, None
     panel, cards = found
     confirm = _confirm_rect(small, fitted.rect, panel)
-    project = lambda r:Rect(*(round(v/scale) for v in (r.x, r.y, r.w, r.h))) if r else None
     return fitted.rect, (project(fitted.rect), tuple(project(r) for r in cards), project(confirm))
 
 
@@ -1490,6 +1544,7 @@ class BrushEvidenceService:
         hint = None
         board = None
         last_geometry = None
+        last_grid_probe = 0.0
         while not self.stop_event.is_set():
             started = time.monotonic()
             try:
@@ -1520,7 +1575,10 @@ class BrushEvidenceService:
                 with self.tracker.lock:
                     found = self.tracker.recover_visible_cards(frame, geometry, board)
                 if found is None:
-                    hint, found = detect_cards(frame, hint)
+                    refresh = hint is None or time.monotonic()-last_grid_probe >= 1.
+                    if refresh:
+                        last_grid_probe = time.monotonic()
+                    hint, found = detect_cards(frame, hint, refresh_grid=refresh)
                     if hint is not None:
                         scale = min(1., 1280/frame.shape[1])
                         board = Rect(*(round(v/scale) for v in (hint.x, hint.y, hint.w, hint.h)))

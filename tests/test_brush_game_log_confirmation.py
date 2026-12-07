@@ -174,6 +174,8 @@ class GameLogConfirmationTests(unittest.TestCase):
 
     def test_close_too_long_after_event_does_not_confirm(self):
         self.event()
+        # A known visible sample after confirmation contradicts a prompt close.
+        self.tracker.records[self.key]['last_visible_at'] = self.event_ts+1.8
         self.absent(self.event_ts+2)
         self.absent(self.event_ts+2.4)
         self.assertIsNone(self.record()['selected'])

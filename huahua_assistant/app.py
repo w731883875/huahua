@@ -605,7 +605,11 @@ class HuahuaApp(tk.Tk):
         finish_run_btn = tk.Button(primary_row, text="结束本局", command=self.finish_real_session, width=10)
         finish_run_btn.pack(side=tk.LEFT, padx=(8, 0))
 
-        simulate_btn = tk.Button(primary_row, text="模拟模式", command=self.simulate_random, width=14)
+        simulate_btn = tk.Menubutton(primary_row, text="训练模式 ▾", relief=tk.RAISED, width=14)
+        training_menu = tk.Menu(simulate_btn, tearoff=False)
+        training_menu.add_command(label="随机练习", command=self.simulate_random)
+        training_menu.add_command(label="创造模式 / 规则实验", command=self.open_creative_mode)
+        simulate_btn.configure(menu=training_menu)
         simulate_btn.pack(side=tk.LEFT, padx=(8, 0))
 
         manual_brush_btn = tk.Button(primary_row, text="手动笔触", command=self._open_manual_brush_dialog, width=14)
@@ -1642,12 +1646,17 @@ class HuahuaApp(tk.Tk):
                         service.game_events([event])
                     continue
                 received_at = time.time()
-                self._recording_boundary_received_at = received_at
+                # A finish event does not change runs. Its last captured board
+                # may still be in analysis; only a new paper invalidates it.
+                if boundary == "new_run":
+                    self._recording_boundary_received_at = received_at
                 if service is not None:
                     choices = service.evidence(self.run_recorder.session_id)["choices"]
                     self.run_recorder.record_brush_choices(choices)
                     service.context(None, None, boundary=True)
                 self.run_recorder.process(None, observed_at=received_at, run_boundary=boundary)
+                if service is not None and boundary == "new_run":
+                    service.context(self.run_recorder.session_id, None)
 
     # --- 游戏日志驱动 -------------------------------------------------------
 
@@ -4155,6 +4164,15 @@ class HuahuaApp(tk.Tk):
     def _draw_scene(self, scene: SceneObservation) -> None:
         self.canvas.delete("all")
         self._draw_grid(scene.board, self.current_state)
+
+    def open_creative_mode(self) -> None:
+        from .creative_ui import CreativeWindow
+        window = getattr(self, "_creative_window", None)
+        if window is None or not window.winfo_exists():
+            self._creative_window = CreativeWindow(self)
+        else:
+            window.deiconify()
+            window.lift()
 
     def simulate_random(self) -> None:
         self.current_scene = None
@@ -8188,9 +8206,13 @@ def _looks_like_new_run(scene: SceneObservation, previous_step: dict | None) -> 
     有的局开局 paint 就有 12 枚，``paint<=8`` 直接不成立。于是收尾之后一直挂着上一局的
     规则与推荐，状态灯停在「本局已收尾」，而棋盘早就是新的了。
     """
+    board = _compact_board_summary(scene)
+    # Settlement recolours blocked/void cells. A full board is still the same
+    # completed paper, regardless of how those dark cells were classified.
+    if int(board.get("blank", 0)) == 0:
+        return False
     if previous_step is None:
         return True
-    board = _compact_board_summary(scene)
     previous_board = previous_step.get("board") or {}
     states = str(board.get("states") or "")
     previous_states = str(previous_board.get("states") or "")
@@ -8306,16 +8328,19 @@ def _capture_quality_gate(scene: SceneObservation, backpack: tuple[Paint, ...]) 
     }
 
 
-def _terminal_board_continuity(scene, previous_scene, previous_quality, source):
+def _terminal_board_continuity(scene, previous_scene, previous_quality, source, elapsed=0):
     """A filled board legitimately has no current-paint or backpack panel.
 
     Verify its transition from the immediately preceding trusted game frame;
     a lone board-looking screenshot or an unrelated desktop cannot qualify.
     """
+    # The capture/analysis loop can itself exceed three seconds. Bound the
+    # interval using measured work, while retaining all spatial/state checks.
+    max_gap = min(10., max(3., float((previous_quality or {}).get("elapsed", 0)) + elapsed + 1.))
     if (capture_kind(source) != CAPTURE_KIND_WINDOW_REGION
             or previous_scene is None or not _quality_is_trusted_for_trajectory(previous_quality)
             or previous_quality.get("capture_source") != source
-            or not 0 <= time.time()-previous_quality.get("observed_at", 0) <= 3
+            or not 0 <= time.time()-previous_quality.get("observed_at", 0) <= max_gap
             or scene.brush_options is not None
             or min(scene.board.score, previous_scene.board.score) < .78):
         return None
@@ -8349,7 +8374,7 @@ def _terminal_board_continuity(scene, previous_scene, previous_quality, source):
                 same_paints += 1
     if same_paints < 12:
         return None
-    return {"kind": "trusted_board_filled", "filled_cells": filled,
+    return {"kind": "trusted_board_filled", "filled_cells": filled, "max_gap": max_gap,
             "same_paint_cells": same_paints, "terrain_unchanged": True}
 
 
@@ -8380,7 +8405,7 @@ def _quick_capture_quality(
         and len(scene.backpack.paints) >= 5
         and board_score >= 0.72
     )
-    terminal_evidence = _terminal_board_continuity(scene, previous_scene, previous_quality, source)
+    terminal_evidence = _terminal_board_continuity(scene, previous_scene, previous_quality, source, elapsed)
     if _capture_source_can_include_overlays(source) and not (strong_start_scene or strong_active_scene or terminal_evidence):
         reasons.append("capture_source_composited")
     if board_score < min_board:

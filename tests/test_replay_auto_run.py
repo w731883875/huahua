@@ -50,6 +50,23 @@ ONE_PAINT = "PB" + "B" * 34
 TWO_PAINT = "PP" + "B" * 34
 
 
+class EarlySessionTests(unittest.TestCase):
+    def test_delayed_first_board_is_used_and_keeps_its_real_time(self):
+        run = _run()
+        board = run[0]['payload']['initial_board']
+        run[0]['payload']['initial_board'] = None
+        run.insert(1, {'event':'initial_board_observed','ts':1002.,'payload':{'initial_board':board}})
+        self.assertEqual(replay.verify(run), [])
+        steps = replay.build_steps(run)
+        self.assertEqual(steps[0]['board'], board)
+        self.assertEqual(steps[0]['offset'], 2.)
+
+    def test_no_board_is_reported_as_missing_not_invented(self):
+        run = [{'event':'run_started','ts':1000.,'payload':{'initial_board':None}}]
+        self.assertTrue(replay.verify(run))
+        self.assertEqual(replay.build_steps(run)[0]['board'], {})
+
+
 def _run() -> list[dict]:
     return [
         {

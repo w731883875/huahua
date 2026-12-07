@@ -87,6 +87,15 @@ def finished_runs(runs: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]
 # ---------------------------------------------------------------- 校验
 
 
+def _initial_observation(run: list[dict[str, Any]]) -> dict[str, Any]:
+    return next((r for r in run if r.get("event") in {"run_started", "initial_board_observed"}
+                 and isinstance((r.get("payload") or {}).get("initial_board"), dict)), {})
+
+
+def _initial_board(run: list[dict[str, Any]]) -> dict[str, Any]:
+    return (_initial_observation(run).get("payload") or {}).get("initial_board") or {}
+
+
 def verify(run: list[dict[str, Any]]) -> list[str]:
     """检查这一局的快照链是否自洽。返回问题列表，空列表 = 通过。"""
     issues: list[str] = []
@@ -98,9 +107,9 @@ def verify(run: list[dict[str, Any]]) -> list[str]:
         issues.append("缺少 run_finished：这局没有正常收尾，事件流可能被截断")
 
     boards: list[tuple[str, dict[str, Any]]] = []
-    initial = start["payload"].get("initial_board")
-    if not isinstance(initial, dict):
-        return ["run_started 里没有 initial_board"]
+    initial = _initial_board(run)
+    if not initial:
+        return ["没有观测到初始棋盘（会话已建立，但棋盘尚未识别）"]
     boards.append(("接入时", initial))
 
     for record in run:
@@ -175,7 +184,11 @@ def describe_capture_start(run: list[dict[str, Any]]) -> str:
     start = next(r for r in run if r.get("event") == "run_started")
     payload = start.get("payload") or {}
     reason = payload.get("reason")
-    paints = len((payload.get("initial_board") or {}).get("paints") or [])
+    paints = len(_initial_board(run).get("paints") or [])
+    if not _initial_board(run):
+        return "已开始记录，尚未观测到初始棋盘"
+    if reason == "game_log_new_run":
+        return "从入画日志开始记录（棋盘首次观测时间单独记录）"
     if reason == "start_screen":
         return "从开局录起（看到了开始画面）"
     if paints <= INITIAL_PAINTS_AT_START:
@@ -437,7 +450,7 @@ def audit_treasure_claims(run: list[dict[str, Any]]) -> list[tuple[str, list[str
 
     start = next((r for r in run if r.get("event") == "run_started"), None)
     if start is not None:
-        for paint in (start["payload"].get("initial_board") or {}).get("paints") or []:
+        for paint in _initial_board(run).get("paints") or []:
             touch(paint, int(paint["row"]), int(paint["col"]))
     for record in run:
         if record.get("event") != "board_transition":
@@ -518,14 +531,16 @@ def audit_frame_reliability(run: list[dict[str, Any]]) -> list[str]:
 def build_steps(run: list[dict[str, Any]]) -> list[dict[str, Any]]:
     start = next(r for r in run if r.get("event") == "run_started")
     t0 = float(start.get("ts") or 0)
+    initial = _initial_observation(run)
+    first_ts = float(initial.get("ts") or t0)
     steps: list[dict[str, Any]] = [
         {
             "index": 0,
-            "offset": 0.0,
-            "clock": time.strftime("%H:%M:%S", time.localtime(t0)),
-            "board": start["payload"]["initial_board"],
+            "offset": first_ts-t0,
+            "clock": time.strftime("%H:%M:%S", time.localtime(first_ts)),
+            "board": _initial_board(run),
             "changes": [],
-            "title": "接入时（录制器启动那一刻的棋盘）",
+            "title": "首次观测棋盘" if initial else "尚未观测到棋盘",
         }
     ]
     for record in run:

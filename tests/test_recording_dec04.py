@@ -49,7 +49,7 @@ class RedrawBoundaryTests(unittest.TestCase):
             result = self.recorder.process(None, observed_at=ts,
                 run_boundary='new_run' if e['kind'] == 'into' else 'finished')
             if e['kind'] == 'into':
-                self.assertEqual(result.phase, 'waiting')
+                self.assertEqual(result.phase, 'opening')
             else:
                 full = _snapshot([_paint_tile(i, 'monster', 2) for i in range(36)])
                 self.recorder.process(full, observed_at=ts+.1)

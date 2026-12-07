@@ -1,0 +1,436 @@
+{
+  "source": "原始结构化记录。拒收满盘未保存逐格身份/像素，测试只重建最后空白格的填充。",
+  "prior_step": {
+    "board": {
+      "blank": 1,
+      "blocked": 3,
+      "faded": 0,
+      "paint": 22,
+      "score": 0.825,
+      "states": "PVVVVKPVPPVPPKPPPPPPPPPPPPBPPPPVVVVK",
+      "void": 10
+    },
+    "quality": {
+      "capture_source": "window-screen:Torchlight: Infinite process:torchlight_infinite.exe backend:legacy method:mss-region content_failed:printwindow_skipped_directx",
+      "elapsed": 3.439,
+      "layout": {
+        "fallback_to_default": false,
+        "generation": 10,
+        "grid_support": 0.4752,
+        "height": 1030,
+        "matched": true,
+        "rect": [
+          334,
+          255,
+          628,
+          628
+        ],
+        "source": "image_grid",
+        "width": 1922
+      },
+      "mode": "quick_capture",
+      "observed_at": 1796619502.0794947,
+      "ocr": false,
+      "ok": true,
+      "perf": {
+        "analysis": 3.265,
+        "capture": 0.127,
+        "capture_stages": {
+          "find_window": 0.0144,
+          "foreground_check": 0.0001,
+          "total": 0.1266,
+          "window_content": 0.0,
+          "window_region": 0.1119
+        },
+        "full_refresh": 0.0,
+        "pump_interval": 0.1,
+        "record": 0.04,
+        "record_events": [],
+        "record_phase": "playing",
+        "under_200ms": false,
+        "write": 0.0,
+        "write_gate": "untrusted_source:window_region"
+      },
+      "reason": "quick_board_reuse",
+      "score": 0.825,
+      "terminal_evidence": null,
+      "unknown_tiles": 0
+    },
+    "observed_tiles": [
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 5,
+        "level_confidence": 0.88,
+        "s": "怪谈",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.846,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 6,
+        "level_confidence": 0.7,
+        "s": "玩偶",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 5,
+        "level_confidence": 0.88,
+        "s": "魔方",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.648,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "实验体",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.7,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.743,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "黑帮",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.686,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "实验体",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.841,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.754,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "觉醒者",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.701,
+        "l": 5,
+        "level_confidence": 0.7,
+        "s": "觉醒者",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.68,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "实验体",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.688,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "龙骨",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 6,
+        "level_confidence": 0.7,
+        "s": "巨力之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 4,
+        "level_confidence": 0.7,
+        "s": "机械之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 7,
+        "level_confidence": 0.7,
+        "s": "黑帆",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 7,
+        "level_confidence": 0.7,
+        "s": "机械之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.709,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "黑帮",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 7,
+        "level_confidence": 0.7,
+        "s": "黑潮",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "存活",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "赛季",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "B",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.664,
+        "l": 7,
+        "level_confidence": 0.7,
+        "s": "鼠人",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.717,
+        "l": 4,
+        "level_confidence": 0.88,
+        "s": "龙骨",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "monster",
+        "confidence": 0.69,
+        "l": 3,
+        "level_confidence": 0.7,
+        "s": "伊吉",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "gameplay",
+        "confidence": 0.64,
+        "l": 4,
+        "level_confidence": 0.7,
+        "s": "狩猎之神",
+        "state": "P",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.98,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "V",
+        "t": 0
+      },
+      {
+        "c": "unknown",
+        "confidence": 0.845,
+        "l": null,
+        "level_confidence": 0.0,
+        "s": null,
+        "state": "K",
+        "t": 0
+      }
+    ]
+  },
+  "rejected_terminal": {
+    "board": {
+      "blank": 0,
+      "blocked": 3,
+      "faded": 0,
+      "paint": 23,
+      "score": 0.822,
+      "states": "PVVVVKPVPPVPPKPPPPPPPPPPPPPPPPPVVVVK",
+      "void": 10
+    },
+    "quality": {
+      "capture_source": "window-screen:Torchlight: Infinite process:torchlight_infinite.exe backend:legacy method:mss-region content_failed:printwindow_skipped_directx",
+      "elapsed": 3.056,
+      "layout": {
+        "entries": 8,
+        "entry": null,
+        "fallback_to_default": true,
+        "height": 1030,
+        "matched": false,
+        "width": 1922
+      },
+      "mode": "quick_capture",
+      "observed_at": 1796619505.1374395,
+      "ocr": false,
+      "ok": false,
+      "perf": {
+        "analysis": 2.834,
+        "capture": 0.192,
+        "capture_stages": {
+          "find_window": 0.0227,
+          "foreground_check": 0.0,
+          "total": 0.1917,
+          "window_content": 0.0,
+          "window_region": 0.1689
+        },
+        "full_refresh": 0.0,
+        "pump_interval": 1.5,
+        "record": 0.0231,
+        "record_events": [],
+        "record_phase": "playing",
+        "under_200ms": false,
+        "write": 0.0,
+        "write_gate": "untrusted_source:window_region"
+      },
+      "reason": "capture_source_composited",
+      "score": 0.822,
+      "terminal_evidence": null,
+      "unknown_tiles": 0
+    }
+  }
+}

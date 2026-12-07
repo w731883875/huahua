@@ -191,6 +191,8 @@ def _tile_to_dict(tile: gm.Tile) -> dict[str, Any]:
         'a': tile.aura_amount,
         'buf': tile.buff_applied_id,
         'aff': tile.affix_applied_id,
+        'retained_aura': tile.retained_aura,
+        'retained_aura_level': tile.retained_aura_level,
     }
     # 被炸毁初始颜料留在这一格的效果包，只有非空才写。
     if tile.retained_effects:
@@ -209,6 +211,8 @@ def _tile_from_dict(data: dict[str, Any]) -> gm.Tile:
         buff_applied_id=data.get('buf'),
         affix_applied_id=data.get('aff'),
         aura_amount=int(data.get('a') or 0),
+        retained_aura=float(data.get('retained_aura') or 0),
+        retained_aura_level=data.get('retained_aura_level'),
         retained_effects=tuple(
             gm.PaintEffect(
                 gm.PaintDirection(direction),
@@ -232,8 +236,8 @@ def _rule_to_dict(rule: gm.CurrentPaintRule | None) -> dict[str, Any] | None:
         'upgrade_amount': int(rule.upgrade_amount),
         'extra_directions': [item.value for item in rule.extra_directions],
     }
-    # 融合初始颜料有 2 条以上调色效果，只有非单条才写（单条能从上面几个字段推出来）。
-    if len(rule.effects) > 1:
+    # 始终保存效果清单，实验中的单条效果也可能不同于便捷标量字段。
+    if rule.effects:
         data['effects'] = [
             [effect.direction.value, effect.target_object.value, int(effect.upgrade_amount)]
             for effect in rule.effects
@@ -281,6 +285,15 @@ def _affix_to_dict(affix: gm.AffixRule | None) -> dict[str, Any] | None:
         'delta': int(affix.delta),
         'amount': int(affix.amount),
         'count': affix.count,
+        'persistent_until_match': affix.persistent_until_match,
+        'nearest': affix.nearest,
+        'grants_bonus': affix.grants_bonus,
+        'canonical_affix_id': affix.canonical_affix_id,
+        'official_ids': list(affix.official_ids),
+        'official_text': affix.official_text,
+        'verified': affix.verified,
+        'aliases': list(affix.aliases),
+        'legacy_codes': list(affix.legacy_codes),
     }
 
 
@@ -300,6 +313,15 @@ def _affix_from_dict(data: dict[str, Any] | None) -> gm.AffixRule | None:
         delta=int(data.get('delta') or 0),
         amount=int(data.get('amount') or 0),
         count=data.get('count'),
+        persistent_until_match=bool(data.get('persistent_until_match')),
+        nearest=bool(data.get('nearest')),
+        grants_bonus=bool(data.get('grants_bonus')),
+        canonical_affix_id=str(data.get('canonical_affix_id') or ''),
+        official_ids=tuple(data.get('official_ids') or ()),
+        official_text=str(data.get('official_text') or ''),
+        verified=bool(data.get('verified', True)),
+        aliases=tuple(data.get('aliases') or ()),
+        legacy_codes=tuple(data.get('legacy_codes') or ()),
     )
 
 
@@ -318,6 +340,7 @@ def serialize_state(state: gm.PuzzleState) -> dict[str, Any]:
         'current_buff_id': int(state.current_buff_id),
         'current_rule_pending': bool(state.current_rule_pending),
         'observed_scope_cells': [list(cell) for cell in state.observed_scope_cells],
+        'self_upgrade_pending': state.self_upgrade_pending,
     }
     # 融合初始颜料的第二、三条笔触效果，只有非空才写。
     if state.extra_affixes:
@@ -330,7 +353,7 @@ def serialize_state(state: gm.PuzzleState) -> dict[str, Any]:
 def deserialize_state(data: dict[str, Any]) -> gm.PuzzleState:
     """:func:`serialize_state` 的逆操作。"""
     anchor = data.get('current_anchor')
-    return gm.PuzzleState(
+    return gm._recompute_auras(gm.PuzzleState(
         tiles=tuple(_tile_from_dict(item) for item in data.get('tiles') or ()),
         current_rule=_rule_from_dict(data.get('current_rule')),
         active_affix=_affix_from_dict(data.get('active_affix')),
@@ -348,7 +371,8 @@ def deserialize_state(data: dict[str, Any]) -> gm.PuzzleState:
         observed_scope_cells=tuple(
             (int(cell[0]), int(cell[1])) for cell in data.get('observed_scope_cells') or ()
         ),
-    )
+        self_upgrade_pending=int(data.get('self_upgrade_pending') or 0),
+    ))
 
 
 @dataclass(frozen=True)

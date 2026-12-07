@@ -46,6 +46,15 @@ class CreativeWindowTests(unittest.TestCase):
         w._click(SimpleNamespace(x=24+(col+.5)*w._cell_size,y=24+(row+.5)*w._cell_size))
         self.root.update()
 
+    def mouse_press(self, row, col, when, dx=0):
+        """Dispatch through Tk bindings, including preview redraw between clicks."""
+        w=self.window
+        x,y=round(24+(col+.5)*w._cell_size)+dx,round(24+(row+.5)*w._cell_size)
+        w.canvas.event_generate('<Motion>',x=x,y=y,time=when-1)
+        w.canvas.event_generate('<ButtonPress-1>',x=x,y=y,time=when)
+        w.canvas.event_generate('<ButtonRelease-1>',x=x,y=y,time=when+30)
+        self.root.update()
+
     def test_default_level_ranges_and_explicit_experiment_override(self):
         from huahua_assistant.creative import PAINT_ITEMS
         w=self.window
@@ -67,11 +76,43 @@ class CreativeWindowTests(unittest.TestCase):
         w._cancel_anchor(); self.root.update()
         self.assertIsNone(w.pending_anchor)
         self.assertTrue(w.confirm_button.instate(['disabled']))
-        self.click(1,1)
-        event=SimpleNamespace(x=24+1.5*w._cell_size,y=24+1.5*w._cell_size)
-        w._double_click(event); self.root.update()
-        w._double_click(event); self.root.update()
+        self.mouse_press(1,1,10000)
+        self.assertEqual(w.session._snapshot(),before)
+        # Eight pixels is enough for Tk to reject a native double-click even
+        # though both presses hit the same tile. Preview must not absorb it.
+        self.mouse_press(1,1,10200,dx=8)
         self.assertEqual(w.session.state.current_anchor,(1,1))
+        self.assertEqual(len(w.session.history),history+1)
+        self.assertEqual(w.notebook.select(),str(w.bag_tab))
+        self.assertFalse(self.errors)
+
+    def test_slow_clicks_different_cells_and_cancel_do_not_confirm(self):
+        w=self.window
+        w._configure();self.root.update()
+        before=w.session._snapshot()
+        self.mouse_press(0,0,10000)
+        self.mouse_press(0,0,11000)
+        self.mouse_press(1,1,11100)
+        self.assertEqual(w.session._snapshot(),before)
+        self.assertEqual(w.pending_anchor,(1,1))
+        w._cancel_anchor();self.root.update()
+        self.mouse_press(1,1,11200)
+        self.assertEqual(w.session._snapshot(),before)
+        w.mode.set('查看格子');w.mode.set('按规则落子');self.root.update()
+        self.mouse_press(1,1,11300)
+        self.assertEqual(w.session._snapshot(),before)
+        self.mouse_press(1,1,11400)
+        self.assertEqual(w.session.state.current_anchor,(1,1))
+        self.assertFalse(self.errors)
+
+    def test_same_pixel_native_double_click_installs_once(self):
+        w=self.window
+        w._configure();self.root.update()
+        history=len(w.session.history)
+        self.mouse_press(2,2,10000)
+        self.mouse_press(2,2,10100)
+        self.mouse_press(2,2,10200)
+        self.assertEqual(w.session.state.current_anchor,(2,2))
         self.assertEqual(len(w.session.history),history+1)
         self.assertFalse(self.errors)
 

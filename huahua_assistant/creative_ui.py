@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +18,8 @@ from .tile_art import compose_icon
 
 
 class CreativeWindow(tk.Toplevel):
+    ANCHOR_DOUBLE_CLICK_MS = 500
+
     def __init__(self, master):
         super().__init__(master)
         self.title("训练 · 创造模式 / 规则实验室")
@@ -25,6 +28,7 @@ class CreativeWindow(tk.Toplevel):
         self.session = CreativeSession(random.randrange(2**31))
         self.preview = None
         self.pending_anchor = None
+        self._anchor_press = None
         self.selected_initial = None
         self._selected_step = None
         self.seed = tk.StringVar(value=str(self.session.seed))
@@ -53,7 +57,8 @@ class CreativeWindow(tk.Toplevel):
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self._draw())
         self.canvas.bind("<Button-1>", self._click)
-        self.canvas.bind("<Double-Button-1>", self._double_click)
+        # Tk's native double-click requires nearly identical pixel coordinates.
+        # For a board, two quick presses anywhere in the same cell mean confirm.
         self.cell_text = tk.StringVar(value="金框：当前落子范围；浅蓝框：点击查看的初始颜料范围。")
         ttk.Label(left, textvariable=self.cell_text, wraplength=490).pack(fill="x", pady=6)
         placement = ttk.Frame(left)
@@ -270,6 +275,7 @@ class CreativeWindow(tk.Toplevel):
     def _live(self):
         self.preview = None
         self.pending_anchor = None
+        self._anchor_press = None
         self.selected_initial = None
         self._refresh()
 
@@ -319,6 +325,7 @@ class CreativeWindow(tk.Toplevel):
             return
         self._selected_step = selected[0]
         self.pending_anchor = None
+        self._anchor_press = None
         self.selected_initial = None
         entry = self.session.history[self._selected_step]
         self.preview = deserialize_state(entry['after']['state'])
@@ -339,6 +346,7 @@ class CreativeWindow(tk.Toplevel):
 
     def _cancel_anchor(self):
         self.pending_anchor = None
+        self._anchor_press = None
         self._draw()
 
     def _mode_changed(self, *args):
@@ -348,6 +356,7 @@ class CreativeWindow(tk.Toplevel):
     def _confirm_anchor(self):
         if self.pending_anchor is None or self.session.phase != "anchor" or self.preview is not None:
             return
+        self._anchor_press = None
         cell = self.pending_anchor
         if self._run(lambda: self.session.place(*cell)):
             self.pending_anchor = None
@@ -355,11 +364,27 @@ class CreativeWindow(tk.Toplevel):
             self._select_phase_tab()
             self._draw()
 
-    def _double_click(self, event):
-        cell = self._event_cell(event)
-        if self.mode.get() == "按规则落子" and cell is not None and cell == self.pending_anchor:
+    def _preview_anchor(self, event, cell):
+        if not gm._is_current_anchor_placeable(self.session.state.tile(*cell), self.session.state.active_affix):
+            self.pending_anchor = None
+            self._anchor_press = None
+            self.status.set("此处不能安装初始颜料；特殊地块需要对应的扩散笔触。")
+            self._draw()
+            return
+        # Event timestamps preserve the user's timing even when redraw queues
+        # mouse events. Mask the delta to handle the Windows timestamp wrap.
+        stamp = getattr(event, "time", None)
+        stamp = int(stamp) if isinstance(stamp, (int, float)) else int(time.monotonic()*1000)
+        previous = self._anchor_press
+        if (previous is not None and self.pending_anchor == cell == previous[0]
+                and 0 < ((stamp-previous[1]) & 0xffffffff) <= self.ANCHOR_DOUBLE_CLICK_MS):
             self._confirm_anchor()
-        return "break"
+            return
+        self.pending_anchor = cell
+        self._anchor_press = (cell, stamp)
+        row, col = cell
+        self.status.set(f"预放在第 {row+1} 行 {col+1} 列；可换格，点“确认安装初始颜料”或在该格快速点击两次安装。")
+        self._draw()
 
     def _bag_mismatch(self):
         rule = self.session.state.current_rule
@@ -499,13 +524,7 @@ class CreativeWindow(tk.Toplevel):
                 self._run(lambda: self.session.edit_tile(row, col, terrain))
         elif mode == "按规则落子":
             if self.session.phase == "anchor":
-                if not gm._is_current_anchor_placeable(state.tile(row, col), state.active_affix):
-                    self.pending_anchor = None
-                    self.status.set("此处不能安装初始颜料；特殊地块需要对应的扩散笔触。")
-                else:
-                    self.pending_anchor = cell
-                    self.status.set(f"预放在第 {row+1} 行 {col+1} 列；可换格，点“确认安装初始颜料”或双击该格才会安装。")
-                self._draw()
+                self._preview_anchor(event, cell)
                 return
             if cell in records:
                 self._draw()

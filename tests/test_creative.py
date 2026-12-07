@@ -15,16 +15,28 @@ def item_id(subtype='鼠人', level=1):
 class CreativeTests(unittest.TestCase):
     def new(self, seed=123):
         s=CreativeSession(seed)
-        # Explicit simple test scene; real mode starts with seeded random terrain.
-        s.state=replace(s.state, tiles=tuple(gm.Tile(gm.TileState.BLANK) for _ in range(36)))
         return s
 
     def test_seeded_random_terrain_is_repeatable(self):
-        a,b,c=CreativeSession(12),CreativeSession(12),CreativeSession(13)
+        a,b,c=(CreativeSession(seed, random_map=True) for seed in (12,12,13))
         self.assertEqual(a.state,b.state)
         self.assertNotEqual(a.state,c.state)
         self.assertEqual(len(a.state.tiles),36)
         self.assertTrue(20<=sum(t.state==gm.TileState.BLANK for t in a.state.tiles)<=27)
+
+    def test_custom_map_defaults_blank_and_survives_save_load_and_undo(self):
+        s=CreativeSession(12)
+        self.assertTrue(all(t.state==gm.TileState.BLANK for t in s.state.tiles))
+        s.edit_tile(0,0,gm.TileState.VOID)
+        s.edit_tile(5,5,gm.TileState.BLOCKED)
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'custom.json'; s.save(path)
+            loaded=CreativeSession.load(path)
+        self.assertEqual(loaded.state,s.state)
+        loaded.edit_tile(0,0,gm.TileState.BLANK)
+        self.assertEqual(loaded.state.tile(0,0).state,gm.TileState.BLANK)
+        loaded.undo()
+        self.assertEqual(loaded.state,s.state)
 
     def test_exact_official_paint_content_level(self):
         for i in PAINT_ITEMS.values():

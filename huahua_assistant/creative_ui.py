@@ -6,11 +6,14 @@ import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from PIL import ImageTk
 
 from . import game_model as gm
 from .creative import (CreativeSession, PAINT_ITEMS, BRUSH_LABELS, DIRECTIONS, TARGETS,
                        affix_label, affix_options, paint_label, tile_label)
 from .practice import deserialize_state
+from .terrain_art import terrain_icon
+from .tile_art import compose_icon
 
 
 class CreativeWindow(tk.Toplevel):
@@ -23,16 +26,19 @@ class CreativeWindow(tk.Toplevel):
         self.preview = None
         self._selected_step = None
         self.seed = tk.StringVar(value=str(self.session.seed))
-        self.status = tk.StringVar(value="先配置场景和背包，再应用初始颜料。落子后可检查每格的等级变化。")
+        self.status = tk.StringVar(value="默认 36 格全空白。勾选虚空或阻挡，再点击棋盘绘制；选空白可恢复地块。")
         top = ttk.Frame(self, padding=8)
         top.pack(fill="x")
-        ttk.Label(top, text="地图种子").pack(side="left")
-        ttk.Entry(top, textvariable=self.seed, width=14).pack(side="left", padx=6)
+        ttk.Button(top, text="全空白地图", command=lambda: self._new(blank=True)).pack(side="left", padx=(0, 6))
+        ttk.Label(top, text="种子").pack(side="left")
+        ttk.Entry(top, textvariable=self.seed, width=11).pack(side="left", padx=6)
         ttk.Button(top, text="按种子重建", command=lambda: self._new(False)).pack(side="left")
         ttk.Button(top, text="随机新地图", command=lambda: self._new(True)).pack(side="left", padx=6)
+        actions = ttk.Frame(self, padding=(8, 0, 8, 6))
+        actions.pack(fill="x")
         for text, command in (("撤销一步", self._undo), ("返回当前", self._live),
                               ("保存实验", self._save), ("打开实验", self._load)):
-            ttk.Button(top, text=text, command=command).pack(side="left", padx=3)
+            ttk.Button(actions, text=text, command=command).pack(side="left", padx=3)
         ttk.Label(self, textvariable=self.status, wraplength=1120, padding=(10, 0, 10, 6)).pack(fill="x")
         body = ttk.Panedwindow(self, orient="horizontal")
         body.pack(fill="both", expand=True, padx=8, pady=(0, 8))
@@ -47,12 +53,25 @@ class CreativeWindow(tk.Toplevel):
         self.canvas.bind("<Button-1>", self._click)
         self.cell_text = tk.StringVar(value="格子坐标为 行 / 列；金框表示当前作用范围。")
         ttk.Label(left, textvariable=self.cell_text, wraplength=490).pack(fill="x", pady=6)
-        self.mode = tk.StringVar(value="按规则落子")
+        self.mode = tk.StringVar(value="绘制地形")
+        self.terrain = tk.StringVar(value=gm.TileState.BLANK.value)
+        self._terrain_photos = {}
+        self._board_photos = {}
+        palette = ttk.LabelFrame(left, text="自定义地图 · 选一种地块后点击棋盘", padding=5)
+        palette.pack(fill="x", pady=(0, 6))
+        self.terrain_buttons = {}
+        for state, label in ((gm.TileState.BLANK, "空白"), (gm.TileState.VOID, "虚空"), (gm.TileState.BLOCKED, "阻挡")):
+            photo = ImageTk.PhotoImage(terrain_icon(state, 30), master=self)
+            self._terrain_photos[state] = photo
+            button = ttk.Radiobutton(palette, text=label, image=photo, compound="left",
+                variable=self.terrain, value=state.value, command=lambda: self.mode.set("绘制地形"))
+            button.pack(side="left", expand=True, padx=4)
+            self.terrain_buttons[state] = button
         tools = ttk.Frame(left)
         tools.pack(fill="x")
         ttk.Label(tools, text="点击棋盘").pack(side="left")
         ttk.Combobox(tools, textvariable=self.mode, state="readonly", width=17,
-                     values=("按规则落子", "查看格子", "编辑为空白", "编辑为阻挡", "编辑为虚空", "编辑为失色", "放置指定场景颜料")).pack(side="left", padx=6)
+                     values=("绘制地形", "按规则落子", "查看格子", "编辑为失色", "放置指定场景颜料")).pack(side="left", padx=6)
         ttk.Button(tools, text="强制调色", command=self._force).pack(side="left")
         ttk.Label(left, text="场景编辑仅在配置初始颜料前可用；规则实验结果需与实机核对。",
                   wraplength=490).pack(fill="x", pady=6)
@@ -175,6 +194,7 @@ class CreativeWindow(tk.Toplevel):
             return
         self.status.set(message)
         self._refresh()
+        return True
 
     def _configure(self):
         def action():
@@ -184,7 +204,8 @@ class CreativeWindow(tk.Toplevel):
             return self.session.configure(int(self.paint.get().split()[0]), DIRECTIONS[self.direction.get()],
                 TARGETS[self.target.get()], int(self.required.get()), int(self.upgrade.get()),
                 None if self.no_affix.get() else self.affixes[selected[0]])
-        self._run(action)
+        if self._run(action):
+            self.mode.set("按规则落子")
 
     def _add(self):
         self._run(lambda: self.session.add_backpack(int(self.bag_paint.get().split()[0]), int(self.count.get())))
@@ -199,18 +220,21 @@ class CreativeWindow(tk.Toplevel):
     def _force(self):
         self._run(self.session.force_complete)
 
-    def _new(self, randomize):
+    def _new(self, randomize=False, *, blank=False):
         if self.session.history and not messagebox.askyesno("新实验", "新建地图将清空当前实验；需要保留请先保存。继续？", parent=self):
             return
         try:
             seed = random.randrange(2**31) if randomize else int(self.seed.get())
-            self.session = CreativeSession(seed)
+            self.session = CreativeSession(seed, random_map=not blank)
         except ValueError:
             self.status.set("地图种子请输入整数。")
             return
         self.seed.set(str(seed))
+        self.mode.set("绘制地形")
+        self.terrain.set(gm.TileState.BLANK.value)
         self._live()
-        self.status.set("已生成随机地形，可编辑场景、添加背包并配置初始颜料。")
+        self.status.set("已生成全空白地图，勾选虚空或阻挡后点击格子绘制。" if blank else
+                        "已生成随机地形，可继续勾选地形自定义地图。")
 
     def _live(self):
         self.preview = None
@@ -290,18 +314,35 @@ class CreativeWindow(tk.Toplevel):
         size = max(120, min(self.canvas.winfo_width()-32, self.canvas.winfo_height()-32))
         self._cell_size = size/6
         scope = set(gm.current_scope_cells(state, include_anchor=False))
-        colors = {gm.TileState.BLANK: "#e3d8c4", gm.TileState.BLOCKED: "#687586", gm.TileState.VOID: "#243142",
-                  gm.TileState.FADED: "#ab99a2", gm.TileState.PAINT: "#a4c0d6"}
+        side = max(1, round(self._cell_size)-1)
+        if getattr(self, "_art_size", None) != side:
+            self._board_photos = {}
+            self._art_size = side
+        for state_kind in gm.TileState:
+            if state_kind not in self._board_photos:
+                self._board_photos[state_kind] = ImageTk.PhotoImage(terrain_icon(state_kind, side), master=self)
         for i, tile in enumerate(state.tiles):
             row, col = divmod(i, 6)
             x, y, cell = 24+col*self._cell_size, 24+row*self._cell_size, self._cell_size
-            border = "#f9c74f" if (row, col) in scope else "#182330"
-            self.canvas.create_rectangle(x+2, y+2, x+cell-2, y+cell-2, fill=colors.get(tile.state, "#fff"), outline=border, width=3)
-            label = tile_label(tile) if tile.paint is None else f"{tile.paint.subtype or '颜料'}\nLv{gm.tile_final_level(tile)}"
+            self.canvas.create_image(x+cell/2, y+cell/2, image=self._board_photos[tile.state])
+            self.canvas.create_rectangle(x, y, x+cell, y+cell, outline="#404d59", width=1)
+            if (row, col) in scope:
+                self.canvas.create_rectangle(x+2, y+2, x+cell-2, y+cell-2, outline="#f9c74f", width=3)
+            if tile.paint:
+                level = gm.tile_final_level(tile)
+                key = (tile.paint.category.value, tile.paint.subtype, level)
+                if key not in self._board_photos:
+                    art = compose_icon(*key, size=max(8, side-3))
+                    if art:
+                        self._board_photos[key] = ImageTk.PhotoImage(art, master=self)
+                if key in self._board_photos:
+                    self.canvas.create_image(x+cell/2, y+cell/2, image=self._board_photos[key])
+                else:
+                    self.canvas.create_text(x+cell/2, y+cell/2, text=tile.paint.subtype or "颜料", width=cell-8)
+                self.canvas.create_text(x+cell-4, y+cell-4, text=f"Lv{level}", anchor="se",
+                    fill="white", font=("Microsoft YaHei UI", 10, "bold"))
             if state.current_anchor == (row, col):
-                label = "★ " + label
-            self.canvas.create_text(x+cell/2, y+cell/2, text=label, width=cell-8,
-                fill="#d3deea" if tile.state == gm.TileState.VOID else "#172536", font=("Microsoft YaHei UI", 10))
+                self.canvas.create_text(x+8, y+10, text="★", fill="#f9c74f")
         for i in range(6):
             self.canvas.create_text(24+(i+.5)*self._cell_size, 10, text=str(i+1), fill="#e0e8ef")
             self.canvas.create_text(10, 24+(i+.5)*self._cell_size, text=str(i+1), fill="#e0e8ef")
@@ -315,7 +356,11 @@ class CreativeWindow(tk.Toplevel):
         mode = self.mode.get()
         if mode == "查看格子" or self.preview:
             return
-        if mode == "按规则落子":
+        if mode == "绘制地形":
+            terrain = gm.TileState(self.terrain.get())
+            if state.tile(row, col).state != terrain:
+                self._run(lambda: self.session.edit_tile(row, col, terrain))
+        elif mode == "按规则落子":
             selected = self.bag_list.curselection()
             self._run(lambda: self.session.place(row, col, selected[0] if selected else -1))
         elif mode == "放置指定场景颜料":
@@ -324,6 +369,7 @@ class CreativeWindow(tk.Toplevel):
             terrain = {"编辑为空白": gm.TileState.BLANK, "编辑为阻挡": gm.TileState.BLOCKED,
                        "编辑为虚空": gm.TileState.VOID, "编辑为失色": gm.TileState.FADED}[mode]
             self._run(lambda: self.session.edit_tile(row, col, terrain))
+        self.cell_text.set(f"第 {row+1} 行第 {col+1} 列：{tile_label(self.session.state.tile(row, col))}")
 
     def _save(self):
         self._note()
@@ -353,5 +399,6 @@ class CreativeWindow(tk.Toplevel):
             return
         self.session = session
         self.seed.set(str(session.seed))
+        self.mode.set("绘制地形" if session.phase == "configure" else "按规则落子")
         self._live()
         self.status.set("实验已还原，可以查看步骤、继续操作或撤销。")

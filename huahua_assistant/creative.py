@@ -69,18 +69,20 @@ def _tuples(value):
 
 
 class CreativeSession:
-    def __init__(self, seed: int = 0):
+    def __init__(self, seed: int = 0, *, random_map: bool = False):
         self.seed = int(seed)
         try:
             self.created_engine_revision = hashlib.sha256(Path(gm.__file__).read_bytes()).hexdigest()[:16]
         except OSError:
             self.created_engine_revision = "unavailable"
         self.rng = random.Random(self.seed)
-        blank = self.rng.randint(20, 27)
-        blocked = self.rng.randint(2, min(8, 36-blank))
-        terrain = ([gm.TileState.BLANK]*blank + [gm.TileState.BLOCKED]*blocked
-                   + [gm.TileState.VOID]*(36-blank-blocked))
-        self.rng.shuffle(terrain)
+        terrain = [gm.TileState.BLANK]*36
+        if random_map:
+            blank = self.rng.randint(20, 27)
+            blocked = self.rng.randint(2, min(8, 36-blank))
+            terrain = ([gm.TileState.BLANK]*blank + [gm.TileState.BLOCKED]*blocked
+                       + [gm.TileState.VOID]*(36-blank-blocked))
+            self.rng.shuffle(terrain)
         self.state = gm.PuzzleState(tuple(gm.Tile(s) for s in terrain))
         self.phase = "configure"
         self.force_used = 0

@@ -6,12 +6,12 @@ import hashlib
 import os
 import random
 import tempfile
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import game_model as gm
 from .codes import brush_effect_identity
-from .practice import serialize_state, deserialize_state
+from .practice import serialize_state, deserialize_state, _rule_to_dict, _rule_from_dict, _affix_to_dict, _affix_from_dict
 from .s8_official_data import S8_PLOT_ITEMS
 from .s8_plot_effect import PLOT_EFFECTS
 
@@ -51,8 +51,11 @@ def affix_options(brush: gm.BrushType, query: str = "") -> list[gm.AffixRule]:
 
 def tile_label(tile: gm.Tile) -> str:
     if tile.paint is None:
-        return {gm.TileState.BLANK: "空白", gm.TileState.BLOCKED: "阻挡",
+        label = {gm.TileState.BLANK: "空白", gm.TileState.BLOCKED: "阻挡",
                 gm.TileState.VOID: "虚空", gm.TileState.FADED: "失色"}.get(tile.state, "未知")
+        if tile.retained_aura_level:
+            label += f" · 等级光环 Lv{tile.retained_aura_level}（无颜料内容）"
+        return label
     return (f"{paint_label(tile.paint)} → 实际 Lv{gm.tile_final_level(tile)}"
             f"（加成{tile.paint.bonus_level:+} / 光环{tile.aura_level:+}）")
 
@@ -66,6 +69,14 @@ def board_changes(before: gm.PuzzleState, after: gm.PuzzleState) -> list[dict]:
 
 def _tuples(value):
     return tuple(_tuples(v) for v in value) if isinstance(value, list) else value
+
+
+@dataclass(frozen=True)
+class InitialPaintInfo:
+    rule: gm.CurrentPaintRule
+    affixes: tuple[gm.AffixRule, ...] = ()
+    completed: bool = False
+    forced: bool = False
 
 
 class CreativeSession:
@@ -133,12 +144,12 @@ class CreativeSession:
                 raise ValueError(result.message)
             self.state = result.state
         self.phase = "anchor"
-        return self._record(before, "configure", "已配置初始颜料和笔触，点击棋盘放置初始颜料。",
+        return self._record(before, "configure", "已配置初始颜料和笔触，单击预放，再确认或双击安装。",
                             paint_item_id=int(item_id), direction=direction.value, target=target.value,
                             required=int(required), upgrade=int(upgrade),
                             plot_effect_ids=[e.id for e in PLOT_EFFECTS if
                                 (e.direction, e.target, e.amount) == (direction, target, upgrade)],
-                            brush=brush_effect_identity(affix))
+                            brush=brush_effect_identity(affix), selected_affix=_affix_to_dict(affix))
 
     def add_backpack(self, item_id: int, count: int = 1):
         if not 1 <= count <= 100:
@@ -182,13 +193,76 @@ class CreativeSession:
             self._restore(before)
             raise ValueError(result.message)
         self.state = result.state
-        self.phase = "configure" if getattr(result, "completed_match", False) else "install"
+        # Anchor placement has no completed_match result field. Existing paints
+        # (or a cover effect) may already satisfy the goal on that first move.
+        placed_rule = self.state.current_rule if anchor else None
+        completed = getattr(result, "completed_match", False)
+        if anchor and placed_rule:
+            count = gm._current_match_count(self.state, placed_rule)
+            placed_rule = replace(placed_rule, match_current=min(count, placed_rule.match_required))
+            self.state = replace(self.state, current_rule=placed_rule)
+            completed = count >= placed_rule.match_required
+        self.phase = "configure" if completed else "install"
         message = result.message
         if self.phase == "configure":
-            self.state = replace(self.state, current_rule=None, current_rule_pending=False)
+            self._clear_current_rule()
             message = "调色目标已完成，请手动配置下一枚初始颜料。"
         return self._record(before, "anchor" if anchor else "install", message,
-                            row=row, col=col, backpack_index=backpack_index)
+                            row=row, col=col, backpack_index=backpack_index,
+                            anchor_rule=_rule_to_dict(placed_rule), completed=completed)
+
+    def _clear_current_rule(self):
+        self.state = replace(self.state, current_rule=None, current_anchor=None,
+                             current_rule_pending=False, active_affix=None, extra_affixes=(),
+                             observed_scope_cells=(), self_upgrade_pending=0)
+
+    def selected_affixes(self, step: int | None = None) -> tuple[gm.AffixRule, ...]:
+        history = self.history if step is None else self.history[:step+1]
+        for entry in reversed(history):
+            if entry['action'] == 'configure':
+                params = entry['parameters']
+                if 'selected_affix' in params:
+                    affix = _affix_from_dict(params['selected_affix'])
+                    return (affix,) if affix else ()
+                # v1 experiments recorded identity even when the effect was consumed.
+                identity = params.get('brush') or {}
+                return tuple(a for a in gm.build_affix_catalog() if
+                             brush_effect_identity(a) == identity)
+        return ()
+
+    def initial_paints(self, step: int | None = None) -> dict[tuple[int, int], InitialPaintInfo]:
+        """Read placed rules from the experiment, including consumed brush effects.
+
+        The history cutoff prevents future placements leaking into a replay.
+        These are display records; reading them never reapplies an effect.
+        """
+        records = {}
+        history = self.history if step is None else self.history[:step+1]
+        for index, entry in enumerate(history):
+            action, params = entry['action'], entry['parameters']
+            after = entry['after']['state']
+            if action == 'edit_tile':
+                records.pop((params['row'], params['col']), None)
+            elif action == 'anchor':
+                cell = (params['row'], params['col'])
+                rule = _rule_from_dict(params.get('anchor_rule') or after.get('current_rule'))
+                if rule is not None:
+                    affixes = self.selected_affixes(index)
+                    prior = records.get(cell)
+                    if prior and len(rule.effects) > 1:
+                        affixes = prior.affixes + affixes
+                    records[cell] = InitialPaintInfo(rule, affixes,
+                        completed=bool(params.get('completed') or entry['after']['phase'] == 'configure'))
+            elif action in ('install', 'force_complete'):
+                anchor = entry['before']['state'].get('current_anchor')
+                cell = tuple(anchor) if anchor else None
+                if cell in records:
+                    info = records[cell]
+                    done = entry['after']['phase'] == 'configure'
+                    rule = replace(info.rule, match_current=info.rule.match_required) if done else (
+                        _rule_from_dict(after.get('current_rule')) or info.rule)
+                    records[cell] = replace(info, rule=rule, completed=done, forced=action == 'force_complete')
+        return records
 
     def force_complete(self):
         before = self._snapshot()
@@ -197,7 +271,7 @@ class CreativeSession:
             self._restore(before)
             raise ValueError(result.message)
         self.state = result.state
-        self.state = replace(self.state, current_rule=None, current_rule_pending=False)
+        self._clear_current_rule()
         self.force_used += 1
         self.phase = "configure"
         return self._record(before, "force_complete", "强制调色完成，受影响格子已记录；请配置下一枚初始颜料。")

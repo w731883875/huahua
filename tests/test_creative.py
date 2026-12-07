@@ -126,3 +126,78 @@ class CreativeTests(unittest.TestCase):
         tile=gm.Tile(gm.TileState.FADED,retained_effects=(effect,),retained_aura=.8,retained_aura_level=4)
         s=replace(s,current_rule=rule,tiles=(tile,)+s.tiles[1:])
         self.assertEqual(deserialize_state(serialize_state(s)),s)
+
+    def test_seed_2109755238_anchor_already_satisfies_goal_then_next_anchor(self):
+        s=CreativeSession(2109755238, random_map=True)
+        # Build the reported 3/3 condition on this seeded map: three existing
+        # targets in a row; the next anchor must not inherit that row's scope.
+        for col in range(3):
+            s.edit_tile(0,col,gm.TileState.PAINT,item_id())
+        s.edit_tile(0,3,gm.TileState.BLANK)
+        s.edit_tile(5,5,gm.TileState.BLANK)
+        s.configure(item_id(level=3),gm.PaintDirection.HORIZONTAL,gm.PaintObject.MONSTER,3,1)
+        s.place(0,3)
+        self.assertEqual(s.phase,'configure')
+        self.assertIsNone(s.state.current_rule)
+        self.assertIsNone(s.state.current_anchor)
+        self.assertEqual(gm.current_scope_cells(s.state),())
+        info=s.initial_paints()[(0,3)]
+        self.assertTrue(info.completed)
+        self.assertEqual(info.rule.match_current,3)
+        self.assertEqual([gm.tile_final_level(s.state.tile(0,c)) for c in range(3)],[2,2,2])
+        s.configure(item_id(level=4),gm.PaintDirection.VERTICAL,gm.PaintObject.GAMEPLAY,3,1)
+        s.place(5,5)
+        self.assertEqual(s.state.current_anchor,(5,5))
+        self.assertEqual(s.phase,'install')
+
+    def test_anchor_cover_effect_can_complete_goal_after_settlement(self):
+        s=self.new()
+        gameplay=next(i.id for i in PAINT_ITEMS.values() if i.category=='GAMEPLAY' and i.level==1)
+        for col in range(3): s.edit_tile(0,col,gm.TileState.PAINT,gameplay)
+        affix=next(a for a in gm.build_affix_catalog() if a.effect==gm.AffixEffect.COPY_SELF_TO_SCOPE)
+        s.configure(item_id(level=3),gm.PaintDirection.HORIZONTAL,gm.PaintObject.MONSTER,3,1,affix)
+        s.place(0,3)
+        self.assertEqual(s.phase,'configure')
+        self.assertTrue(s.initial_paints()[(0,3)].completed)
+
+    def test_void_anchor_keeps_terrain_ring_effect_and_history_after_next_round(self):
+        s=self.new(); s.edit_tile(0,0,gm.TileState.VOID)
+        s.add_backpack(item_id())
+        affix=next(a for a in gm.build_affix_catalog() if a.effect==gm.AffixEffect.ALLOW_PLACE_ON_VOID_LOSE_SELF)
+        s.configure(item_id(level=4),gm.PaintDirection.HORIZONTAL,gm.PaintObject.MONSTER,1,1,affix)
+        s.place(0,0)
+        anchor_step=len(s.history)-1
+        tile=s.state.tile(0,0)
+        self.assertEqual(tile.state,gm.TileState.VOID)
+        self.assertIsNone(tile.paint)
+        self.assertEqual(gm.tile_final_level(tile),0)
+        self.assertEqual(tile.retained_aura_level,4)
+        self.assertEqual(tile.retained_effects,s.state.current_rule.effects)
+        self.assertEqual(s.initial_paints()[(0,0)].affixes,(affix,))
+        s.place(0,1,0)
+        s.configure(item_id(level=3),gm.PaintDirection.VERTICAL,gm.PaintObject.MONSTER,3,1)
+        s.place(5,5)
+        self.assertTrue(s.initial_paints()[(0,0)].completed)
+        self.assertFalse(s.initial_paints(anchor_step)[(0,0)].completed)
+        self.assertNotIn((5,5),s.initial_paints(anchor_step))
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'void.json'; s.save(path)
+            loaded=CreativeSession.load(path)
+        self.assertEqual(loaded.initial_paints(),s.initial_paints())
+        self.assertEqual(loaded.state.tile(0,0),s.state.tile(0,0))
+        loaded.undo()
+        self.assertNotIn((5,5),loaded.initial_paints())
+
+    def test_backpack_type_changed_by_brush_completes_on_settled_board(self):
+        s=self.new()
+        gameplay=next(i.id for i in PAINT_ITEMS.values() if i.category=='GAMEPLAY' and i.level==3)
+        for col in range(2): s.edit_tile(0,col,gm.TileState.PAINT,gameplay)
+        s.add_backpack(item_id())
+        affix=next(a for a in gm.build_affix_catalog() if a.effect==gm.AffixEffect.COPY_SELF_TO_SCOPE)
+        s.configure(gameplay,gm.PaintDirection.HORIZONTAL,gm.PaintObject.GAMEPLAY,3,1,affix)
+        s.place(0,3)
+        self.assertEqual(s.state.current_rule.match_current,2)
+        s.place(0,4,0)
+        self.assertEqual(s.state.tile(0,4).paint.category,gm.PaintCategory.GAMEPLAY)
+        self.assertEqual(s.phase,'configure')
+        self.assertTrue(s.initial_paints()[(0,3)].completed)

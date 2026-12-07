@@ -192,7 +192,8 @@ class InstallPlanningTests(unittest.TestCase):
         self.assertEqual("虚空失去自身", void_rec.explanation.short)
         self.assertLessEqual(void_rec.explanation.risk, -3000.0)
         self.assertTrue(result.success)
-        self.assertEqual(TileState.FADED, result.state.tile(2, 2).state)
+        self.assertEqual(TileState.VOID, result.state.tile(2, 2).state)
+        self.assertEqual(6, result.state.tile(2, 2).retained_aura_level)
         self.assertIsNone(result.state.tile(2, 2).paint)
         self.assertIsNone(result.state.active_affix)
 

@@ -29,3 +29,10 @@ def terrain_icon(state: TileState, size: int) -> Image.Image:
         brush = brush.resize((width, height), Image.Resampling.LANCZOS)
         tile.alpha_composite(brush, ((size-width)//2, (size-height)//2))
     return tile
+
+
+@lru_cache(maxsize=64)
+def initial_marker(completed: bool, size: int) -> Image.Image:
+    """Original yellow/white exclamation badge for unfinished/finished goals."""
+    name = "initial_completed" if completed else "initial_pending"
+    return _source(name).resize((max(1, size), max(1, size)), Image.Resampling.LANCZOS)

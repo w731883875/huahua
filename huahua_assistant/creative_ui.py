@@ -12,7 +12,7 @@ from . import game_model as gm
 from .creative import (CreativeSession, PAINT_ITEMS, BRUSH_LABELS, DIRECTIONS, TARGETS,
                        affix_label, affix_options, paint_label, tile_label)
 from .practice import deserialize_state
-from .terrain_art import terrain_icon
+from .terrain_art import terrain_icon, initial_marker
 from .tile_art import compose_icon
 
 
@@ -20,10 +20,12 @@ class CreativeWindow(tk.Toplevel):
     def __init__(self, master):
         super().__init__(master)
         self.title("训练 · 创造模式 / 规则实验室")
-        self.geometry("1180x820")
+        self.geometry(f"{min(1180, self.winfo_screenwidth()-80)}x{min(820, self.winfo_screenheight()-100)}")
         self.minsize(960, 700)
         self.session = CreativeSession(random.randrange(2**31))
         self.preview = None
+        self.pending_anchor = None
+        self.selected_initial = None
         self._selected_step = None
         self.seed = tk.StringVar(value=str(self.session.seed))
         self.status = tk.StringVar(value="默认 36 格全空白。勾选虚空或阻挡，再点击棋盘绘制；选空白可恢复地块。")
@@ -51,8 +53,14 @@ class CreativeWindow(tk.Toplevel):
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self._draw())
         self.canvas.bind("<Button-1>", self._click)
-        self.cell_text = tk.StringVar(value="格子坐标为 行 / 列；金框表示当前作用范围。")
+        self.canvas.bind("<Double-Button-1>", self._double_click)
+        self.cell_text = tk.StringVar(value="金框：当前落子范围；浅蓝框：点击查看的初始颜料范围。")
         ttk.Label(left, textvariable=self.cell_text, wraplength=490).pack(fill="x", pady=6)
+        placement = ttk.Frame(left)
+        placement.pack(fill="x", pady=(0, 5))
+        self.confirm_button = ttk.Button(placement, text="确认安装初始颜料", command=self._confirm_anchor, state="disabled")
+        self.confirm_button.pack(side="left")
+        ttk.Button(placement, text="取消预放", command=self._cancel_anchor).pack(side="left", padx=5)
         self.mode = tk.StringVar(value="绘制地形")
         self.terrain = tk.StringVar(value=gm.TileState.BLANK.value)
         self._terrain_photos = {}
@@ -76,13 +84,17 @@ class CreativeWindow(tk.Toplevel):
         ttk.Label(left, text="场景编辑仅在配置初始颜料前可用；规则实验结果需与实机核对。",
                   wraplength=490).pack(fill="x", pady=6)
         notebook = ttk.Notebook(right)
+        self.notebook = notebook
         notebook.pack(fill="both", expand=True)
         config, bag, history = (ttk.Frame(notebook, padding=10) for _ in range(3))
+        self.config_tab, self.bag_tab = config, bag
         for tab, label in ((config, "初始颜料与笔触"), (bag, "背包与场景颜料"), (history, "逐步复盘与核对")):
             notebook.add(tab, text=label)
         self.paint_search = tk.StringVar()
         self.paint = tk.StringVar()
-        self.paint_combo = self._paint_picker(config, self.paint_search, self.paint, "初始颜料（具体内容、等级）")
+        self.paint_all_levels = tk.BooleanVar(value=False)
+        self.paint_combo = self._paint_picker(config, self.paint_search, self.paint,
+            "初始颜料（默认 3–5 级）", range(3, 6), self.paint_all_levels)
         self.direction, self.target = tk.StringVar(value="横向"), tk.StringVar(value="怪物")
         self.required, self.upgrade = tk.StringVar(value="3"), tk.StringVar(value="1")
         rule_row = ttk.Frame(config)
@@ -120,11 +132,13 @@ class CreativeWindow(tk.Toplevel):
         self.query.trace_add("write", lambda *args: self._filter_affixes())
         self.no_affix = tk.BooleanVar(value=False)
         ttk.Checkbutton(footer, text="无笔触（用于对照实验）", variable=self.no_affix).pack(anchor="w")
-        ttk.Button(footer, text="应用配置 → 点击棋盘放置初始颜料", command=self._configure).pack(fill="x", pady=6)
+        ttk.Button(footer, text="应用配置 → 单击预放 / 确认或双击安装", command=self._configure).pack(fill="x", pady=6)
         self._filter_affixes()
 
         self.bag_search, self.bag_paint = tk.StringVar(), tk.StringVar()
-        self.bag_combo = self._paint_picker(bag, self.bag_search, self.bag_paint, "指定背包 / 场景颜料")
+        self.bag_all_levels = tk.BooleanVar(value=False)
+        self.bag_combo = self._paint_picker(bag, self.bag_search, self.bag_paint,
+            "指定背包 / 场景颜料（默认 1–5 级）", range(1, 6), self.bag_all_levels)
         row = ttk.Frame(bag)
         row.pack(fill="x", pady=8)
         self.count = tk.StringVar(value="1")
@@ -134,6 +148,9 @@ class CreativeWindow(tk.Toplevel):
         ttk.Label(bag, text="选中下方背包颜料，再点击金框内的空白格安装。场景编辑使用上方指定的颜料。",
                   wraplength=500).pack(fill="x", pady=5)
         self.bag_list = self._listbox(bag, height=18)
+        self.bag_hint = tk.StringVar()
+        ttk.Label(bag, textvariable=self.bag_hint, wraplength=480, foreground="#995500").pack(fill="x", pady=5)
+        self.bag_list.bind("<<ListboxSelect>>", lambda e: self._update_bag_hint())
 
         ttk.Label(history, text="选择步骤可看当时棋盘与每格变化；返回当前后继续实验。").pack(anchor="w")
         self.history_list = self._listbox(history, height=8)
@@ -144,6 +161,7 @@ class CreativeWindow(tk.Toplevel):
         self.notes = tk.Text(history, height=5, wrap="word")
         self.notes.pack(fill="x", pady=5)
         ttk.Button(history, text="记录本步核对备注", command=self._note).pack(anchor="e")
+        self.mode.trace_add("write", self._mode_changed)
         self._refresh()
 
     def _listbox(self, parent, height):
@@ -157,19 +175,24 @@ class CreativeWindow(tk.Toplevel):
         box.pack(fill="both", expand=True)
         return box
 
-    def _paint_picker(self, parent, search, value, title):
-        ttk.Label(parent, text=title).pack(anchor="w")
+    def _paint_picker(self, parent, search, value, title, levels, show_all):
+        header = ttk.Frame(parent)
+        header.pack(fill="x")
+        ttk.Label(header, text=title).pack(side="left")
+        ttk.Checkbutton(header, text="全部等级", variable=show_all).pack(side="right")
         ttk.Entry(parent, textvariable=search).pack(fill="x", pady=4)
         combo = ttk.Combobox(parent, textvariable=value, state="readonly", height=18)
         combo.pack(fill="x")
         def update(*args):
             words = search.get().casefold().split()
             values = [f"{i.id}  {i.name} Lv{i.level}" for i in PAINT_ITEMS.values()
-                      if all(w in f"{i.id} {i.name} Lv{i.level}".casefold() for w in words)]
+                      if (show_all.get() or i.level in levels)
+                      and all(w in f"{i.id} {i.name} Lv{i.level}".casefold() for w in words)]
             combo.configure(values=values)
             if value.get() not in values:
                 value.set(values[0] if values else "")
         search.trace_add("write", update)
+        show_all.trace_add("write", update)
         update()
         return combo
 
@@ -206,6 +229,9 @@ class CreativeWindow(tk.Toplevel):
                 None if self.no_affix.get() else self.affixes[selected[0]])
         if self._run(action):
             self.mode.set("按规则落子")
+            self._cancel_anchor()
+            self.selected_initial = None
+            self._draw()
 
     def _add(self):
         self._run(lambda: self.session.add_backpack(int(self.bag_paint.get().split()[0]), int(self.count.get())))
@@ -215,10 +241,15 @@ class CreativeWindow(tk.Toplevel):
         self._run(lambda: self.session.remove_backpack(selected[0] if selected else -1))
 
     def _undo(self):
-        self._run(self.session.undo)
+        self._cancel_anchor()
+        self.selected_initial = None
+        if self._run(self.session.undo):
+            self.mode.set("绘制地形" if self.session.phase == "configure" else "按规则落子")
+            self._select_phase_tab()
 
     def _force(self):
-        self._run(self.session.force_complete)
+        if self._run(self.session.force_complete):
+            self._select_phase_tab()
 
     def _new(self, randomize=False, *, blank=False):
         if self.session.history and not messagebox.askyesno("新实验", "新建地图将清空当前实验；需要保留请先保存。继续？", parent=self):
@@ -238,6 +269,8 @@ class CreativeWindow(tk.Toplevel):
 
     def _live(self):
         self.preview = None
+        self.pending_anchor = None
+        self.selected_initial = None
         self._refresh()
 
     def _refresh(self):
@@ -262,6 +295,7 @@ class CreativeWindow(tk.Toplevel):
             self.details.configure(state="disabled")
             self.notes.delete("1.0", "end")
         self._draw()
+        self._update_bag_hint()
 
     def _show_detail(self, index):
         entry = self.session.history[index]
@@ -284,6 +318,8 @@ class CreativeWindow(tk.Toplevel):
         if not selected:
             return
         self._selected_step = selected[0]
+        self.pending_anchor = None
+        self.selected_initial = None
         entry = self.session.history[self._selected_step]
         self.preview = deserialize_state(entry['after']['state'])
         self._show_detail(self._selected_step)
@@ -295,25 +331,89 @@ class CreativeWindow(tk.Toplevel):
             self.session.history[self._selected_step]['actual_game'] = self.notes.get("1.0", "end-1c")
             self.status.set("本步核对备注已记录；点击“保存实验”写入文件。")
 
+    def _initial_records(self):
+        return self.session.initial_paints(self._selected_step if self.preview is not None else None)
+
+    def _select_phase_tab(self):
+        self.notebook.select(self.bag_tab if self.session.phase == "install" else self.config_tab)
+
+    def _cancel_anchor(self):
+        self.pending_anchor = None
+        self._draw()
+
+    def _mode_changed(self, *args):
+        if self.mode.get() != "按规则落子":
+            self._cancel_anchor()
+
+    def _confirm_anchor(self):
+        if self.pending_anchor is None or self.session.phase != "anchor" or self.preview is not None:
+            return
+        cell = self.pending_anchor
+        if self._run(lambda: self.session.place(*cell)):
+            self.pending_anchor = None
+            self.selected_initial = cell
+            self._select_phase_tab()
+            self._draw()
+
+    def _double_click(self, event):
+        cell = self._event_cell(event)
+        if self.mode.get() == "按规则落子" and cell is not None and cell == self.pending_anchor:
+            self._confirm_anchor()
+        return "break"
+
+    def _bag_mismatch(self):
+        rule = self.session.state.current_rule
+        selected = self.bag_list.curselection()
+        if self.session.phase != "install" or rule is None or not selected:
+            return ""
+        paint = self.session.state.backpack[selected[0]]
+        if gm._paint_matches_target(paint, rule.target_object):
+            return ""
+        target = next((label for label, kind in TARGETS.items() if kind == rule.target_object), "未知")
+        return f"调色目标是{target}，选中的是{paint_label(paint)}，类型不匹配；仍可安装，最终进度按笔触结算后的棋盘计算。"
+
+    def _update_bag_hint(self):
+        self.bag_hint.set(self._bag_mismatch())
+
+    def _event_cell(self, event):
+        row, col = int((event.y-24)//self._cell_size), int((event.x-24)//self._cell_size)
+        return (row, col) if 0 <= row < 6 and 0 <= col < 6 else None
+
     def _draw(self):
         state = self.preview or self.session.state
         rule = state.current_rule
+        records = self._initial_records()
+        info = records.get(self.selected_initial)
+        pending = self.pending_anchor if self.session.phase == "anchor" and self.preview is None else None
+        self.confirm_button.configure(state="normal" if pending else "disabled")
+        selected_scope = set()
+        if info and pending is None:
+            rule = info.rule
+            selected_scope = set(gm._rule_scope_cells_for_anchor(*self.selected_initial, rule)) - {self.selected_initial}
         labels = {"configure": "配置下一枚初始颜料", "anchor": "放置初始颜料", "install": "安装背包颜料"}
         if rule:
             directions = {v: k for k, v in DIRECTIONS.items()}
             targets = {v: k for k, v in TARGETS.items()}
             effects = "；".join(f"{directions.get(e.direction, e.direction.value)}"
                 f"{targets.get(e.target_object, e.target_object.value)} +{e.upgrade_amount}级" for e in rule.effects)
-            self.rule_text.set(f"{'历史预览' if self.preview else labels[self.session.phase]}｜{paint_label(rule.paint)}\n"
+            affixes = info.affixes if info and pending is None else self.session.selected_affixes(
+                self._selected_step if self.preview is not None else None)
+            title = "历史预览" if self.preview else labels[self.session.phase]
+            if info and pending is None:
+                title += f"｜第 {self.selected_initial[0]+1} 行 {self.selected_initial[1]+1} 列" + (
+                    "（强制完成）" if info.forced else "（已完成）" if info.completed else "")
+            self.rule_text.set(f"{title}｜{paint_label(rule.paint)}\n"
                 f"目标：{directions.get(rule.direction, rule.direction.value)} / {targets.get(rule.target_object, rule.target_object.value)} "
                 f"{rule.match_current}/{rule.match_required}；调色效果：{effects}\n"
-                f"笔触：{'；'.join(a.name for a in state.affixes) or '无'}")
+                f"笔触：{'；'.join(affix_label(a) for a in affixes) or '无'}")
         else:
             self.rule_text.set("配置场景：选择具体颜料、调色目标和笔触后应用。")
         self.canvas.delete("all")
         size = max(120, min(self.canvas.winfo_width()-32, self.canvas.winfo_height()-32))
         self._cell_size = size/6
         scope = set(gm.current_scope_cells(state, include_anchor=False))
+        if pending:
+            scope = set(gm._rule_scope_cells_for_anchor(*pending, state.current_rule)) - {pending}
         side = max(1, round(self._cell_size)-1)
         if getattr(self, "_art_size", None) != side:
             self._board_photos = {}
@@ -326,8 +426,6 @@ class CreativeWindow(tk.Toplevel):
             x, y, cell = 24+col*self._cell_size, 24+row*self._cell_size, self._cell_size
             self.canvas.create_image(x+cell/2, y+cell/2, image=self._board_photos[tile.state])
             self.canvas.create_rectangle(x, y, x+cell, y+cell, outline="#404d59", width=1)
-            if (row, col) in scope:
-                self.canvas.create_rectangle(x+2, y+2, x+cell-2, y+cell-2, outline="#f9c74f", width=3)
             if tile.paint:
                 level = gm.tile_final_level(tile)
                 key = (tile.paint.category.value, tile.paint.subtype, level)
@@ -341,28 +439,84 @@ class CreativeWindow(tk.Toplevel):
                     self.canvas.create_text(x+cell/2, y+cell/2, text=tile.paint.subtype or "颜料", width=cell-8)
                 self.canvas.create_text(x+cell-4, y+cell-4, text=f"Lv{level}", anchor="se",
                     fill="white", font=("Microsoft YaHei UI", 10, "bold"))
-            if state.current_anchor == (row, col):
-                self.canvas.create_text(x+8, y+10, text="★", fill="#f9c74f")
+            elif tile.retained_aura_level:
+                record = records.get((row, col))
+                category = record.rule.paint.category.value if record else "gameplay"
+                key = ("voided", category, tile.retained_aura_level)
+                if key not in self._board_photos:
+                    art = compose_icon(category, None, tile.retained_aura_level, size=max(8, side-3), voided=True)
+                    if art:
+                        self._board_photos[key] = ImageTk.PhotoImage(art, master=self)
+                if key in self._board_photos:
+                    self.canvas.create_image(x+cell/2, y+cell/2, image=self._board_photos[key], tags="retained_aura")
+            if (row, col) in scope:
+                self.canvas.create_rectangle(x+2, y+2, x+cell-2, y+cell-2, outline="#f9c74f", width=3, tags="active_scope")
+            if (row, col) in selected_scope:
+                self.canvas.create_rectangle(x+5, y+5, x+cell-5, y+cell-5, outline="#66ddff", width=2, tags="selected_scope")
+            record = records.get((row, col))
+            if record:
+                target = {gm.PaintObject.MONSTER: "怪", gm.PaintObject.GAMEPLAY: "玩", gm.PaintObject.ALL: "全"}.get(record.rule.target_object, "?")
+                marker_side = max(18, round(cell*.46))
+                key = ("initial_marker", record.completed)
+                if key not in self._board_photos:
+                    self._board_photos[key] = ImageTk.PhotoImage(initial_marker(record.completed, marker_side), master=self)
+                self.canvas.create_image(x+2, y+2, anchor="nw", image=self._board_photos[key],
+                    tags=("initial_marker", "initial_completed" if record.completed else "initial_pending"))
+                progress = f"{target}{record.rule.match_current}/{record.rule.match_required}"
+                self.canvas.create_text(x+cell-3, y+3, anchor="ne", text=progress,
+                    fill="white" if record.completed else "#f9c74f", font=("Microsoft YaHei UI", 8), tags="initial_goal")
+            if pending == (row, col):
+                paint = state.current_rule.paint
+                key = ("pending", paint.category.value, paint.subtype, paint.level)
+                if key not in self._board_photos:
+                    art = compose_icon(paint.category.value, paint.subtype, paint.level, size=max(8, side-3))
+                    if art:
+                        self._board_photos[key] = ImageTk.PhotoImage(art, master=self)
+                if key in self._board_photos:
+                    self.canvas.create_image(x+cell/2, y+cell/2, image=self._board_photos[key], tags="pending_anchor")
+                self.canvas.create_rectangle(x+3, y+3, x+cell-3, y+cell-3, outline="#66ddff", width=3, dash=(4, 3))
+                self.canvas.create_text(x+cell/2, y+cell-12, text="预放", fill="#66ddff", tags="pending_anchor")
         for i in range(6):
             self.canvas.create_text(24+(i+.5)*self._cell_size, 10, text=str(i+1), fill="#e0e8ef")
             self.canvas.create_text(10, 24+(i+.5)*self._cell_size, text=str(i+1), fill="#e0e8ef")
 
     def _click(self, event):
-        row, col = int((event.y-24)//self._cell_size), int((event.x-24)//self._cell_size)
-        if not 0 <= row < 6 or not 0 <= col < 6:
+        cell = self._event_cell(event)
+        if cell is None:
             return
+        row, col = cell
         state = self.preview or self.session.state
         self.cell_text.set(f"第 {row+1} 行第 {col+1} 列：{tile_label(state.tile(row, col))}")
         mode = self.mode.get()
+        records = self._initial_records()
+        self.selected_initial = cell if cell in records else None
         if mode == "查看格子" or self.preview:
+            self._draw()
             return
         if mode == "绘制地形":
             terrain = gm.TileState(self.terrain.get())
             if state.tile(row, col).state != terrain:
                 self._run(lambda: self.session.edit_tile(row, col, terrain))
         elif mode == "按规则落子":
+            if self.session.phase == "anchor":
+                if not gm._is_current_anchor_placeable(state.tile(row, col), state.active_affix):
+                    self.pending_anchor = None
+                    self.status.set("此处不能安装初始颜料；特殊地块需要对应的扩散笔触。")
+                else:
+                    self.pending_anchor = cell
+                    self.status.set(f"预放在第 {row+1} 行 {col+1} 列；可换格，点“确认安装初始颜料”或双击该格才会安装。")
+                self._draw()
+                return
+            if cell in records:
+                self._draw()
+                return
             selected = self.bag_list.curselection()
-            self._run(lambda: self.session.place(row, col, selected[0] if selected else -1))
+            warning = self._bag_mismatch()
+            if warning and not messagebox.askyesno("颜料类型与目标不同", warning + "\n\n仍要安装吗？", parent=self):
+                self.status.set("已取消本次背包安装，可以另选颜料。")
+                return
+            if self._run(lambda: self.session.place(row, col, selected[0] if selected else -1)):
+                self._select_phase_tab()
         elif mode == "放置指定场景颜料":
             self._run(lambda: self.session.edit_tile(row, col, gm.TileState.PAINT, int(self.bag_paint.get().split()[0])))
         else:

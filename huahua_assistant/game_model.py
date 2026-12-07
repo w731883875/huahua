@@ -1380,7 +1380,7 @@ def place_current_rule_anchor(
     # 效果包已经被这枚颜料继承走了，地块上不再保留，免得以后重复融合。
     anchor_index = row * BOARD_SIZE + col
     tiles = [
-        replace(t, retained_effects=()) if index == anchor_index and t.retained_effects else t
+        replace(t, retained_effects=()) if index == anchor_index and t.paint is not None and t.retained_effects else t
         for index, t in enumerate(tiles)
     ]
     placed_state = replace(
@@ -1821,12 +1821,14 @@ def install_backpack_paint(
 
     # 词缀已经兑现到落下去的那枚颜料上了，下笔不再重复加。
     placed_state = replace(state, tiles=tuple(tiles), backpack=backpack, self_upgrade_pending=0)
-    match_count = _current_match_count(placed_state, rule)
     upgraded_state, upgraded_count, scope_affix_count, settle_note = settle_place_effects(
         placed_state, rule, rng or random.Random(), placed=(row, col)
     )
     upgraded_state, persistent_affix_count = _apply_persistent_affix_after_install(upgraded_state)
     upgraded_state = _recompute_auras(upgraded_state)
+    # Cover brushes can change a newly installed monster into gameplay (or the
+    # reverse). Goal progress must describe the settled board, not its input.
+    match_count = _current_match_count(upgraded_state, rule)
     completed = match_count >= rule.match_required
     next_rule = replace(rule, match_current=min(match_count, rule.match_required))
     progress = f"{min(match_count, rule.match_required)}/{rule.match_required}"
@@ -3884,20 +3886,21 @@ def _tile_after_current_anchor_placement(
         # 明确：「笔触效果就是能放置在虚空，且失去自身内容」，所以不存在
         # 「光环该加给谁」的问题。
         #
-        # 之前这里是 ``_placed(TileState.FADED, None)``，会把整枚颜料连同那两套效果
-        # 一起丢掉。改成：地块变失色、没有颜料内容，但调色效果包
-        # （``retained_effects``）保留，地块原有光环强度照旧。
+        # 地形仍为虚空，留下初始等级的品质光环；不转成可恢复的失色地块。
+        # 等级光环仅用于显示，不能当作有内容的颜料参与匹配或升级。
         #
         # 保留的调色效果要和这枚初始颜料自带的那套并起来，否则它自己那条就丢了。
         kept_effects = (*((rule.effects) if rule is not None else ()), *tile.retained_effects)
         return Tile(
-            state=TileState.FADED,
+            state=TileState.VOID,
             paint=None,
             buff_applied_id=None,
             affix_applied_id=None,
             aura_amount=aura,
             aura_level=0,
             retained_effects=kept_effects,
+            retained_aura=1.0,
+            retained_aura_level=min(MAX_LEVEL, max(1, paint.level + paint.bonus_level)),
         )
     if tile.state == TileState.PAINT and affix.effect == AffixEffect.ALLOW_PLACE_ON_PAINT_LOSE_SELF:
         # 盖到**已有颜料**上：「失去自身内容」失去的是**这枚初始颜料自己**的内容

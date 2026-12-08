@@ -195,3 +195,86 @@ class CreativeWindowTests(unittest.TestCase):
             w._new(blank=True)
         self.assertTrue(all(t.state==gm.TileState.BLANK for t in w.session.state.tiles))
         self.assertFalse(self.errors)
+
+    def test_description_changes_do_not_move_grid_and_all_cells_can_be_clicked(self):
+        w=self.window
+        w.no_affix.set(True); w._configure(); self.root.update()
+        for geometry in ('960x700','1180x820','1500x950'):
+            w.geometry(geometry); self.root.update()
+            baseline=(w.canvas.winfo_rootx(),w.canvas.winfo_rooty(),w._cell_size)
+            w.status.set('很长的操作提示，测试滚动区域。'*80)
+            w.cell_text.set('初始颜料范围和已安装颜料的长说明。'*80)
+            w.rule_text.set('含多个调色效果和笔触词缀的融合初始颜料。'*80)
+            self.root.update()
+            self.assertEqual((w.canvas.winfo_rootx(),w.canvas.winfo_rooty(),w._cell_size),baseline)
+            self.assertLessEqual(24+6*w._cell_size,w.canvas.winfo_height())
+            self.assertLessEqual(w.force_button.winfo_rooty()+w.force_button.winfo_height(),
+                                 w.winfo_rooty()+w.winfo_height())
+            for row in range(6):
+                for col in range(6):
+                    w._cancel_anchor()
+                    self.mouse_press(row,col,10000+(row*6+col)*1000)
+                    self.assertEqual(w.pending_anchor,(row,col))
+                    self.assertEqual((w.canvas.winfo_rootx(),w.canvas.winfo_rooty(),w._cell_size),baseline)
+        self.assertFalse(self.errors)
+
+    def test_initial_popup_shows_transformed_effect_and_does_not_grab_board(self):
+        w=self.window
+        w.direction.set('相邻'); w.target.set('玩法'); w.query.set('1002')
+        w._configure(); self.root.update()
+        self.click(2,2); w._confirm_anchor(); self.root.update()
+        before=w.session._snapshot()
+        self.click(2,2)
+        self.assertIsNotNone(w._detail_window)
+        self.assertTrue(w._detail_window.winfo_ismapped())
+        self.assertIn('横向的玩法颜料提升1级',w._detail_text.get('1.0','end'))
+        self.assertIn('选择记录（已应用）',w._detail_text.get('1.0','end'))
+        self.assertNotIn('相邻的玩法',w._detail_text.get('1.0','end'))
+        self.assertIsNone(w.grab_current())
+        self.assertEqual(w.session._snapshot(),before)
+        w._close_initial_details(); self.root.update()
+        self.assertIsNone(w._detail_window)
+        self.assertFalse(self.errors)
+
+    def test_training_entry_is_a_direct_single_click_button(self):
+        from huahua_assistant.app import HuahuaApp
+        from unittest.mock import Mock
+        host=tk.Toplevel(self.root)
+        self.addCleanup(host.destroy)
+        primary,secondary=tk.Frame(host),tk.Frame(host)
+        primary.pack();secondary.pack()
+        owner=SimpleNamespace(simulate_random=Mock(),open_creative_mode=Mock())
+        HuahuaApp._build_training_buttons(owner,primary,secondary)
+        self.root.update()
+        button=owner.creative_mode_button
+        self.assertIsInstance(button,tk.Button)
+        x,y=button.winfo_width()//2,button.winfo_height()//2
+        button.event_generate('<Enter>',x=x,y=y)
+        button.event_generate('<ButtonPress-1>',x=x,y=y)
+        button.event_generate('<ButtonRelease-1>',x=x,y=y)
+        self.root.update()
+        owner.open_creative_mode.assert_called_once()
+        owner.simulate_random.assert_not_called()
+        self.assertFalse(self.errors)
+
+    def test_toolbar_actions_wrap_instead_of_becoming_unreachable(self):
+        from huahua_assistant.app import HuahuaApp
+        host=tk.Toplevel(self.root)
+        self.addCleanup(host.destroy)
+        row=tk.Frame(host);row.pack(fill='x')
+        buttons=[]
+        for i in range(12):
+            button=tk.Button(row,text=f'操作{i}',width=12)
+            button.pack(side='left',padx=8 if i%2 else (8,0))
+            buttons.append(button)
+        HuahuaApp._wrap_toolbar_row(row)
+        for width in (400,800,1200,400):
+            host.geometry(f'{width}x400');self.root.update()
+            for button in buttons:
+                self.assertTrue(button.winfo_ismapped())
+                self.assertGreaterEqual(button.winfo_rootx(),host.winfo_rootx())
+                self.assertLessEqual(button.winfo_rootx()+button.winfo_width(),host.winfo_rootx()+width)
+                hit=host.winfo_containing(button.winfo_rootx()+button.winfo_width()//2,
+                                         button.winfo_rooty()+button.winfo_height()//2)
+                self.assertEqual(hit,button)
+        self.assertFalse(self.errors)

@@ -1404,6 +1404,7 @@ def place_current_rule_anchor(
     settled_state, upgraded_count, scope_count, settle_note = settle_place_effects(
         placed_state, placed_state.current_rule, rng or random.Random()
     )
+    settled_state, _persistent_count = _apply_persistent_affix_after_install(settled_state)
     affix_state = _recompute_auras(settled_state)
     message = (
         f"已放置新的初始颜料：{_paint_label(rule.paint)}，"
@@ -1875,12 +1876,12 @@ def _simulate_install_without_next_rule(
     )
     backpack = sort_backpack_for_rule(_remove_one_paint(state.backpack, source_paint), rule)
     placed_state = replace(state, tiles=tuple(tiles), backpack=backpack, self_upgrade_pending=0)
-    match_count = _current_match_count(placed_state, rule)
     upgraded_state, _upgraded_count, _scope_affix_count, _note = settle_place_effects(
         placed_state, rule, random.Random(0), placed=(row, col)
     )
     upgraded_state, _persistent_affix_count = _apply_persistent_affix_after_install(upgraded_state)
     upgraded_state = _recompute_auras(upgraded_state)
+    match_count = _current_match_count(upgraded_state, rule)
     completed = match_count >= rule.match_required
     next_rule = replace(rule, match_current=min(match_count, rule.match_required))
     if completed:
@@ -1931,6 +1932,8 @@ def force_complete_current_rule(
     *,
     rng: random.Random | None = None,
 ) -> ForceCompleteResult:
+    if force_used >= MAX_FORCE_TIMES:
+        return ForceCompleteResult(state=state, success=False, destroyed_cells=(), message="本局强制调色已用满3次")
     rule = state.current_rule
     if rule is None:
         return ForceCompleteResult(state=state, success=False, destroyed_cells=(), message="缺少当前初始颜料规则")
@@ -5429,11 +5432,18 @@ def _target_label(target: PaintObject) -> str:
     }[target]
 
 
+def _transform_primary_effect(rule: CurrentPaintRule, **changes) -> CurrentPaintRule:
+    # The first effect belongs to this initial paint; later effects may be
+    # inherited from another paint. Update both the goal and its actual effect.
+    primary = replace(rule.effects[0], **changes)
+    return replace(rule, **changes, effects=(primary, *rule.effects[1:]))
+
+
 def apply_transform_affix(rule: CurrentPaintRule, affix: AffixRule) -> CurrentPaintRule:
     if affix.effect == AffixEffect.CHANGE_DIRECTION and affix.direction is not None:
-        return replace(rule, direction=affix.direction)
+        return _transform_primary_effect(rule, direction=affix.direction)
     if affix.effect == AffixEffect.CHANGE_TARGET_OBJECT and affix.target_object is not None:
-        return replace(rule, target_object=affix.target_object)
+        return _transform_primary_effect(rule, target_object=affix.target_object)
     if affix.effect == AffixEffect.MATCH_REQUIRED_DELTA:
         return replace(rule, match_required=max(1, rule.match_required + affix.delta))
     return rule
@@ -5458,12 +5468,12 @@ def _apply_rule_affix(
         # 实机规则（2026-11-12 用户确认）：**不是随机**，而是由当前初始颜料
         # 的类型直接决定对换——玩法↔怪物；本来是「作用所有颜料」就不需要改。
         # 早期实现按官方 1006 权重随机抽，会抽出"换回自己"这种无效结果。
-        return replace(
+        return _transform_primary_effect(
             rule, target_object=_alternate_target_object(rule.target_object, rule.paint.category)
         )
     if affix.effect == AffixEffect.RANDOMIZE_CURRENT_DIRECTION:
         # 官方未给该效果的权重表，维持等概率（与规则文档 §4.2 一致）。
-        return replace(rule, direction=rng.choice(list(_SCOPE_DIRECTION_ORDER)))
+        return _transform_primary_effect(rule, direction=rng.choice(list(_SCOPE_DIRECTION_ORDER)))
     if affix.effect == AffixEffect.RANDOMIZE_CURRENT_CONTENT:
         next_category = _randomized_category(rule.paint.category, affix.target_object, rng)
         return replace(rule, paint=_random_paint_with_category_level(rng, next_category, rule.paint.level))
@@ -5982,10 +5992,13 @@ def _copy_self_to_scope(state: PuzzleState) -> tuple[PuzzleState, int]:
         tile = tiles[index]
         if tile.state != TileState.PAINT or tile.paint is None:
             continue
-        # 同一块地反复刷时不重复计数：内容本来就已经是自身了。
-        if tile.paint.category == rule.paint.category and tile.paint.subtype == rule.paint.subtype:
+        # Same content at a different base level must still be replaced.
+        # Keep this paint's accumulated bonuses and their provenance.
+        next_paint = replace(rule.paint, bonus_level=tile.paint.bonus_level,
+                             bonus_parts=tile.paint.bonus_parts)
+        if tile.paint == next_paint:
             continue
-        tiles[index] = replace(tile, paint=rule.paint, buff_applied_id=None, affix_applied_id=None)
+        tiles[index] = replace(tile, paint=next_paint, buff_applied_id=None, affix_applied_id=None)
         count += 1
     # 内容被换掉，同种光环的归属也跟着变
     return _recompute_auras(replace(state, tiles=tuple(tiles))), count
@@ -6004,7 +6017,8 @@ def _copy_self_content_global(state: PuzzleState) -> tuple[PuzzleState, int]:
         tiles[index] = replace(
             tile,
             state=TileState.PAINT,
-            paint=replace(rule.paint, level=tile.paint.level),
+            paint=replace(tile.paint, category=rule.paint.category, subtype=rule.paint.subtype,
+                          is_treasure=rule.paint.is_treasure),
             buff_applied_id=tile.buff_applied_id,
             affix_applied_id=tile.affix_applied_id,
         )
@@ -6020,15 +6034,17 @@ def _relocate_global_blocked(state: PuzzleState, rng: random.Random) -> tuple[Pu
     """
     blocked = [i for i, tile in enumerate(state.tiles) if tile.state == TileState.BLOCKED]
     blanks = [i for i, tile in enumerate(state.tiles) if tile.state == TileState.BLANK]
-    if not blocked:
+    if not blocked or not blanks:
         return state, 0
     tiles = list(state.tiles)
-    targets = rng.sample(blanks, min(len(blocked), len(blanks))) if blanks else []
-    for index in blocked:
+    count = min(len(blocked), len(blanks))
+    targets = rng.sample(blanks, count)
+    sources = blocked if count == len(blocked) else rng.sample(blocked, count)
+    for index in sources:
         tiles[index] = replace(tiles[index], state=TileState.BLANK, paint=None, buff_applied_id=None, affix_applied_id=None)
     for index in targets:
         tiles[index] = replace(tiles[index], state=TileState.BLOCKED, paint=None, buff_applied_id=None, affix_applied_id=None)
-    return replace(state, tiles=tuple(tiles)), len(blocked)
+    return replace(state, tiles=tuple(tiles)), count
 
 
 def _count_same_paints_as_current(state: PuzzleState) -> int:
@@ -6080,7 +6096,7 @@ def _randomize_scope_paints(state: PuzzleState, affix: AffixRule, rng: random.Ra
             # 所以那笔加成跟着这枚颜料转过来。2026-11-22 的 c4r5 样本就是反例——
             # 被转成机械之神后仍吃到此前积累的 +2/+1 到 6 级，点击地块提示 +3。
             # 光环是派生量，交给 _recompute_auras 按当前锚点重算。
-            paint=replace(next_paint, bonus_level=tile_bonus_level(tile)),
+            paint=replace(next_paint, bonus_level=tile_bonus_level(tile), bonus_parts=tile.paint.bonus_parts),
             buff_applied_id=None,
             affix_applied_id=None,
         )
@@ -6137,6 +6153,11 @@ def _affix_scope_cells(state: PuzzleState, affix: AffixRule | None) -> tuple[tup
     if rule is None or state.current_anchor is None:
         return ()
     row, col = state.current_anchor
+    # 3005 / 3018 say "nearest" without restricting the direction. Only
+    # 3002 / 3003 / 3004 limit the search to their explicit direction.
+    if affix and affix.nearest and affix.direction is None:
+        return tuple(cell for cell in _scope_cells(row, col, PaintDirection.GLOBAL)
+                     if cell != state.current_anchor)
     directions = [affix.direction if affix and affix.direction is not None else rule.direction]
     if affix is None or affix.direction is None:
         directions.extend(rule.extra_directions)

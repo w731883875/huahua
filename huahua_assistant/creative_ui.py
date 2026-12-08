@@ -30,6 +30,9 @@ class CreativeWindow(tk.Toplevel):
         self.pending_anchor = None
         self._anchor_press = None
         self.selected_initial = None
+        self._records_cache_key = None
+        self._records_cache = {}
+        self._detail_window = None
         self._selected_step = None
         self.seed = tk.StringVar(value=str(self.session.seed))
         self.status = tk.StringVar(value="默认 36 格全空白。勾选虚空或阻挡，再点击棋盘绘制；选空白可恢复地块。")
@@ -45,24 +48,26 @@ class CreativeWindow(tk.Toplevel):
         for text, command in (("撤销一步", self._undo), ("返回当前", self._live),
                               ("保存实验", self._save), ("打开实验", self._load)):
             ttk.Button(actions, text=text, command=command).pack(side="left", padx=3)
-        ttk.Label(self, textvariable=self.status, wraplength=1120, padding=(10, 0, 10, 6)).pack(fill="x")
+        self._readout(self, self.status, 2).pack(fill="x", padx=10, pady=(0, 4))
         body = ttk.Panedwindow(self, orient="horizontal")
         body.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         left, right = ttk.Frame(body), ttk.Frame(body)
         body.add(left, weight=1)
         body.add(right, weight=1)
+        left.columnconfigure(0, weight=1)
+        left.rowconfigure(1, weight=1)
         self.rule_text = tk.StringVar()
-        ttk.Label(left, textvariable=self.rule_text, wraplength=490).pack(fill="x", pady=5)
-        self.canvas = tk.Canvas(left, width=450, height=450, background="#182330", highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
+        self._readout(left, self.rule_text, 2).grid(row=0, column=0, sticky="ew", pady=5)
+        self.canvas = tk.Canvas(left, width=1, height=1, background="#182330", highlightthickness=0)
+        self.canvas.grid(row=1, column=0, sticky="nsew")
         self.canvas.bind("<Configure>", lambda e: self._draw())
         self.canvas.bind("<Button-1>", self._click)
         # Tk's native double-click requires nearly identical pixel coordinates.
         # For a board, two quick presses anywhere in the same cell mean confirm.
         self.cell_text = tk.StringVar(value="金框：当前落子范围；浅蓝框：点击查看的初始颜料范围。")
-        ttk.Label(left, textvariable=self.cell_text, wraplength=490).pack(fill="x", pady=6)
+        self._readout(left, self.cell_text, 1).grid(row=2, column=0, sticky="ew", pady=4)
         placement = ttk.Frame(left)
-        placement.pack(fill="x", pady=(0, 5))
+        placement.grid(row=3, column=0, sticky="ew", pady=(0, 5))
         self.confirm_button = ttk.Button(placement, text="确认安装初始颜料", command=self._confirm_anchor, state="disabled")
         self.confirm_button.pack(side="left")
         ttk.Button(placement, text="取消预放", command=self._cancel_anchor).pack(side="left", padx=5)
@@ -71,7 +76,7 @@ class CreativeWindow(tk.Toplevel):
         self._terrain_photos = {}
         self._board_photos = {}
         palette = ttk.LabelFrame(left, text="自定义地图 · 选一种地块后点击棋盘", padding=5)
-        palette.pack(fill="x", pady=(0, 6))
+        palette.grid(row=4, column=0, sticky="ew", pady=(0, 6))
         self.terrain_buttons = {}
         for state, label in ((gm.TileState.BLANK, "空白"), (gm.TileState.VOID, "虚空"), (gm.TileState.BLOCKED, "阻挡")):
             photo = ImageTk.PhotoImage(terrain_icon(state, 30), master=self)
@@ -81,13 +86,14 @@ class CreativeWindow(tk.Toplevel):
             button.pack(side="left", expand=True, padx=4)
             self.terrain_buttons[state] = button
         tools = ttk.Frame(left)
-        tools.pack(fill="x")
+        tools.grid(row=5, column=0, sticky="ew")
         ttk.Label(tools, text="点击棋盘").pack(side="left")
         ttk.Combobox(tools, textvariable=self.mode, state="readonly", width=17,
                      values=("绘制地形", "按规则落子", "查看格子", "编辑为失色", "放置指定场景颜料")).pack(side="left", padx=6)
-        ttk.Button(tools, text="强制调色", command=self._force).pack(side="left")
+        self.force_button = ttk.Button(tools, text="强制调色 0/3", command=self._force)
+        self.force_button.pack(side="left")
         ttk.Label(left, text="场景编辑仅在配置初始颜料前可用；规则实验结果需与实机核对。",
-                  wraplength=490).pack(fill="x", pady=6)
+                  wraplength=400).grid(row=6, column=0, sticky="ew", pady=6)
         notebook = ttk.Notebook(right)
         self.notebook = notebook
         notebook.pack(fill="both", expand=True)
@@ -168,6 +174,30 @@ class CreativeWindow(tk.Toplevel):
         ttk.Button(history, text="记录本步核对备注", command=self._note).pack(anchor="e")
         self.mode.trace_add("write", self._mode_changed)
         self._refresh()
+        def size_initial_panes(event):
+            if event.width >= 900:
+                body.sashpos(0, round(event.width*.45))
+                body.unbind('<Configure>', pane_binding)
+        pane_binding = body.bind('<Configure>', size_initial_panes)
+
+    def _readout(self, parent, variable, lines):
+        """A fixed number of lines: changing selection must never move the board."""
+        frame = ttk.Frame(parent)
+        text = tk.Text(frame, height=lines, width=1, wrap="word", borderwidth=0,
+                       font=("Microsoft YaHei UI", 9), cursor="arrow", takefocus=False)
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        def update(*args):
+            text.configure(state="normal")
+            text.delete("1.0", "end")
+            text.insert("1.0", variable.get())
+            text.configure(state="disabled")
+            text.yview_moveto(0)
+        variable.trace_add("write", update)
+        update()
+        return frame
 
     def _listbox(self, parent, height):
         frame = ttk.Frame(parent)
@@ -280,6 +310,7 @@ class CreativeWindow(tk.Toplevel):
         self._refresh()
 
     def _refresh(self):
+        self._close_initial_details()
         selected = self.bag_list.curselection()
         self.bag_list.delete(0, "end")
         for i, paint in enumerate(self.session.state.backpack):
@@ -320,6 +351,7 @@ class CreativeWindow(tk.Toplevel):
         self.notes.insert("1.0", entry.get("actual_game", ""))
 
     def _history_selected(self, event=None):
+        self._close_initial_details()
         selected = self.history_list.curselection()
         if not selected:
             return
@@ -339,7 +371,75 @@ class CreativeWindow(tk.Toplevel):
             self.status.set("本步核对备注已记录；点击“保存实验”写入文件。")
 
     def _initial_records(self):
-        return self.session.initial_paints(self._selected_step if self.preview is not None else None)
+        step = self._selected_step if self.preview is not None else len(self.session.history)-1
+        last = self.session.history[step] if step is not None and step >= 0 else None
+        key = (id(self.session), step, id(last))
+        if key != self._records_cache_key:
+            self._records_cache = self.session.initial_paints(step)
+            self._records_cache_key = key
+        return self._records_cache
+
+    def _close_initial_details(self):
+        if self._detail_window is not None and self._detail_window.winfo_exists():
+            self._detail_window.destroy()
+        self._detail_window = None
+
+    def _show_initial_details(self, cell):
+        info = self._initial_records().get(cell)
+        if info is None:
+            return
+        self._close_initial_details()
+        state = self.preview or self.session.state
+        tile = state.tile(*cell)
+        dialog = self._detail_window = tk.Toplevel(self)
+        dialog.title(f"初始颜料 · 第 {cell[0]+1} 行 {cell[1]+1} 列")
+        dialog.transient(self)
+        dialog.configure(bg="#33425d")
+        dialog.geometry(f"380x480+{min(self.winfo_rootx()+self.winfo_width()-390, self.winfo_screenwidth()-400)}"
+                        f"+{max(30, min(self.canvas.winfo_rooty(), self.winfo_screenheight()-530))}")
+        dialog.minsize(300, 260)
+        dialog.bind('<Escape>', lambda e: self._close_initial_details())
+        dialog.protocol('WM_DELETE_WINDOW', self._close_initial_details)
+        header = tk.Frame(dialog, bg="#48638e", padx=10, pady=10)
+        header.pack(fill='x')
+        dialog.marker = ImageTk.PhotoImage(initial_marker(info.completed, 36), master=dialog)
+        tk.Label(header, image=dialog.marker, bg="#48638e").pack(side='left')
+        title = paint_label(tile.paint) if tile.paint else tile_label(tile)
+        tk.Label(header, text=title, bg="#48638e", fg='white', wraplength=290,
+                 font=('Microsoft YaHei UI', 11, 'bold')).pack(side='left', padx=8)
+        ttk.Button(dialog, text="关闭（Esc）", command=self._close_initial_details).pack(side='bottom', pady=8)
+        body = tk.Frame(dialog, bg="#33425d")
+        body.pack(fill='both', expand=True, padx=12, pady=10)
+        text = tk.Text(body, wrap='word', width=1, height=1, bg="#28364d", fg="#d7e6ef",
+                       borderwidth=0, padx=10, pady=8, font=('Microsoft YaHei UI', 10))
+        scroll = ttk.Scrollbar(body, orient='vertical', command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right', fill='y'); text.pack(fill='both', expand=True)
+        text.tag_configure('heading', foreground='#aebedb', spacing1=8)
+        text.tag_configure('brush', foreground='#65c8ef')
+        directions, targets = {v:k for k,v in DIRECTIONS.items()}, {v:k for k,v in TARGETS.items()}
+        targets[gm.PaintObject.ALL] = '所有'
+        rule = info.rule
+        text.insert('end', '调色目标\n', 'heading')
+        status = '强制完成' if info.forced else '已完成' if info.completed else '未完成'
+        text.insert('end', f"{directions.get(rule.direction, rule.direction.value)} · "
+                    f"{targets.get(rule.target_object, rule.target_object.value)} "
+                    f"{rule.match_current}/{rule.match_required}（{status}）\n")
+        for effect in rule.effects:
+            text.insert('end', '调色效果\n', 'heading')
+            text.insert('end', f"使{directions.get(effect.direction, effect.direction.value)}的"
+                        f"{targets.get(effect.target_object, effect.target_object.value)}颜料提升{effect.upgrade_amount}级\n")
+        for affix in info.affixes:
+            applied = affix.brush_type == gm.BrushType.TRANSFORM or affix.effect in {
+                gm.AffixEffect.ADD_RANDOM_SCOPE, gm.AffixEffect.UPGRADE_SELF}
+            text.insert('end', '笔触选择记录（已应用）\n' if applied else '笔触效果\n', 'heading')
+            text.insert('end', affix_label(affix)+'\n', 'brush')
+        if tile.paint:
+            text.insert('end', '当前颜料\n', 'heading')
+            text.insert('end', tile_label(tile))
+        text.configure(state='disabled')
+        self._detail_text = text
+        dialog.focus_set()
 
     def _select_phase_tab(self):
         self.notebook.select(self.bag_tab if self.session.phase == "install" else self.config_tab)
@@ -411,6 +511,8 @@ class CreativeWindow(tk.Toplevel):
         info = records.get(self.selected_initial)
         pending = self.pending_anchor if self.session.phase == "anchor" and self.preview is None else None
         self.confirm_button.configure(state="normal" if pending else "disabled")
+        self.force_button.configure(text=f"强制调色 {self.session.force_used}/{gm.MAX_FORCE_TIMES}",
+            state="normal" if self.preview is None and self.session.can_force_complete() else "disabled")
         selected_scope = set()
         if info and pending is None:
             rule = info.rule
@@ -434,7 +536,7 @@ class CreativeWindow(tk.Toplevel):
         else:
             self.rule_text.set("配置场景：选择具体颜料、调色目标和笔触后应用。")
         self.canvas.delete("all")
-        size = max(120, min(self.canvas.winfo_width()-32, self.canvas.winfo_height()-32))
+        size = max(6, min(self.canvas.winfo_width()-32, self.canvas.winfo_height()-32))
         self._cell_size = size/6
         scope = set(gm.current_scope_cells(state, include_anchor=False))
         if pending:
@@ -517,6 +619,7 @@ class CreativeWindow(tk.Toplevel):
         self.selected_initial = cell if cell in records else None
         if mode == "查看格子" or self.preview:
             self._draw()
+            self._show_initial_details(cell)
             return
         if mode == "绘制地形":
             terrain = gm.TileState(self.terrain.get())
@@ -524,10 +627,17 @@ class CreativeWindow(tk.Toplevel):
                 self._run(lambda: self.session.edit_tile(row, col, terrain))
         elif mode == "按规则落子":
             if self.session.phase == "anchor":
+                if cell in records and not gm._is_current_anchor_placeable(state.tile(*cell), state.active_affix):
+                    self.pending_anchor = None
+                    self._anchor_press = None
+                    self._draw()
+                    self._show_initial_details(cell)
+                    return
                 self._preview_anchor(event, cell)
                 return
-            if cell in records:
+            if cell in records and not gm._is_placeable(state.tile(*cell), state.active_affix):
                 self._draw()
+                self._show_initial_details(cell)
                 return
             selected = self.bag_list.curselection()
             warning = self._bag_mismatch()

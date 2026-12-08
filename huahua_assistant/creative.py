@@ -264,7 +264,23 @@ class CreativeSession:
                     records[cell] = replace(info, rule=rule, completed=done, forced=action == 'force_complete')
         return records
 
+    def can_force_complete(self):
+        if self.phase != "install" or self.force_used >= gm.MAX_FORCE_TIMES:
+            return False
+        # Existing scene paints and previous rounds do not count as an install
+        # in this round. The experiment history supplies this exact information.
+        for entry in reversed(self.history):
+            if entry['action'] == 'install':
+                return True
+            if entry['action'] == 'configure':
+                break
+        return False
+
     def force_complete(self):
+        if self.force_used >= gm.MAX_FORCE_TIMES:
+            raise ValueError("本局强制调色已用满 3 次")
+        if not self.can_force_complete():
+            raise ValueError("请先安装初始颜料，并在本轮放入至少 1 枚背包颜料")
         before = self._snapshot()
         result = gm.force_complete_current_rule(self.state, self.force_used, rng=self.rng)
         if not result.success:
@@ -274,7 +290,11 @@ class CreativeSession:
         self._clear_current_rule()
         self.force_used += 1
         self.phase = "configure"
-        return self._record(before, "force_complete", "强制调色完成，受影响格子已记录；请配置下一枚初始颜料。")
+        count = len(result.destroyed_cells)
+        shortfall = f"（应摧毁 {self.force_used} 个，当前颜料不足）" if count < self.force_used else ""
+        return self._record(before, "force_complete",
+            f"第 {self.force_used}/3 次强制调色，摧毁 {count} 个颜料{shortfall}；请配置下一枚初始颜料。",
+            force_used=self.force_used, destroyed_cells=list(result.destroyed_cells))
 
     def undo(self):
         if not self.history:

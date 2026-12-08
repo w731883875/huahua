@@ -605,12 +605,7 @@ class HuahuaApp(tk.Tk):
         finish_run_btn = tk.Button(primary_row, text="结束本局", command=self.finish_real_session, width=10)
         finish_run_btn.pack(side=tk.LEFT, padx=(8, 0))
 
-        simulate_btn = tk.Menubutton(primary_row, text="训练模式 ▾", relief=tk.RAISED, width=14)
-        training_menu = tk.Menu(simulate_btn, tearoff=False)
-        training_menu.add_command(label="随机练习", command=self.simulate_random)
-        training_menu.add_command(label="创造模式 / 规则实验", command=self.open_creative_mode)
-        simulate_btn.configure(menu=training_menu)
-        simulate_btn.pack(side=tk.LEFT, padx=(8, 0))
+        self._build_training_buttons(primary_row, secondary_row)
 
         manual_brush_btn = tk.Button(primary_row, text="手动笔触", command=self._open_manual_brush_dialog, width=14)
         manual_brush_btn.pack(side=tk.LEFT, padx=(8, 0))
@@ -665,6 +660,8 @@ class HuahuaApp(tk.Tk):
         # 局面贴到这一行最右端：录数据时一直在看「走了第几步」，靠右才好扫。
         self.board_label = tk.Label(secondary_row, textvariable=self.board_var, fg="#d7e3ee", bg="#101820")
         self.board_label.pack(side=tk.RIGHT, padx=(14, 0))
+        self._wrap_toolbar_row(primary_row)
+        self._wrap_toolbar_row(secondary_row)
 
         # 日志状态单独贴到提示条右端（不是工具栏最后一项）：它每帧都在变，
         # 塞进工具栏会被按钮挤着走，位置一跳就看不见了。
@@ -4165,6 +4162,52 @@ class HuahuaApp(tk.Tk):
         self.canvas.delete("all")
         self._draw_grid(scene.board, self.current_state)
 
+    @staticmethod
+    def _wrap_toolbar_row(row) -> None:
+        """Keep every action reachable at the minimum window size / high DPI."""
+        items = [(child, child.pack_info()) for child in row.winfo_children()]
+        lines = []
+        last_width = None
+
+        def reflow(event):
+            nonlocal last_width
+            width = event.width
+            if width < 2 or width == last_width:
+                return
+            last_width = width
+            for child, _ in items:
+                child.pack_forget()
+            for line in lines:
+                line.pack_forget()
+            line_index, used = -1, width
+            for child, options in items:
+                padx = options.get('padx', 0)
+                padding = (padx,) if isinstance(padx, (int, float)) else row.tk.splitlist(padx)
+                horizontal = sum(int(x) for x in padding) * (2 if len(padding) == 1 else 1)
+                needed = child.winfo_reqwidth() + horizontal
+                if used + needed > width:
+                    line_index += 1
+                    if line_index == len(lines):
+                        lines.append(tk.Frame(row, bg=row.cget('bg')))
+                    lines[line_index].pack(fill=tk.X, pady=(0 if line_index == 0 else 4, 0))
+                    used = 0
+                options = {key:value for key,value in options.items() if key != 'in'}
+                child.pack(in_=lines[line_index], **options)
+                # pack -in changes the geometry container, not the Tk parent;
+                # lift the original sibling above the newly created frames.
+                child.lift()
+                used += needed
+
+        row.bind('<Configure>', reflow, add='+')
+
+    def _build_training_buttons(self, primary_row, secondary_row) -> None:
+        tk.Button(primary_row, text="随机练习", command=self.simulate_random,
+                  width=14).pack(side=tk.LEFT, padx=(8, 0))
+        # Keep the entry visible and directly clickable without a popup menu.
+        self.creative_mode_button = tk.Button(secondary_row, text="创造模式 / 规则实验",
+            command=self.open_creative_mode, width=20, pady=4)
+        self.creative_mode_button.pack(side=tk.LEFT, padx=(0, 8))
+
     def open_creative_mode(self) -> None:
         from .creative_ui import CreativeWindow
         window = getattr(self, "_creative_window", None)
@@ -4173,6 +4216,7 @@ class HuahuaApp(tk.Tk):
         else:
             window.deiconify()
             window.lift()
+        self._creative_window.focus_set()
 
     def simulate_random(self) -> None:
         self.current_scene = None

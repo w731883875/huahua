@@ -64,24 +64,25 @@ def load_records(path: Path) -> list[dict[str, Any]]:
 
 
 def split_runs(records: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """按 ``run_started`` 切分。同一局的 ``run_finished`` 也归到该局。"""
+    """Group by durable session; late OCR may arrive after the next run starts."""
     runs: list[list[dict[str, Any]]] = []
+    sessions: dict[str, list[dict[str, Any]]] = {}
     current: list[dict[str, Any]] = []
     for record in records:
         if record.get("event") == "run_started":
-            if current:
-                runs.append(current)
             current = [record]
+            runs.append(current)
+            if record.get("session"):
+                sessions[record["session"]] = current
             continue
-        if current:
-            current.append(record)
-    if current:
-        runs.append(current)
+        target = sessions.get(record.get("session")) if record.get("session") else current
+        if target:
+            target.append(record)
     return runs
 
 
 def finished_runs(runs: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
-    return [run for run in runs if run and run[-1].get("event") == "run_finished"]
+    return [run for run in runs if any(r.get("event") == "run_finished" for r in run)]
 
 
 # ---------------------------------------------------------------- 校验
@@ -304,6 +305,8 @@ def describe_brush_choices(run: list[dict[str, Any]]) -> list[str]:
 
 #: 笔触相关的全部事件名。顺序无意义，只用来筛。
 BRUSH_EVENTS = {
+    "brush_choice_confirmed",
+    "brush_choice_retracted",
     "brush_stage1_options_observed",
     "brush_stage1_card_clicked",
     "brush_stage1_selected",
@@ -325,6 +328,14 @@ SOURCE_LABEL = {
 
 
 def _brush_event_line(event: str, payload: dict[str, Any]) -> str | None:
+    if event == "brush_choice_confirmed":
+        official = payload.get("brush_effect_id")
+        selected = payload.get("selected") or payload.get("canonical_affix_id") or "未知"
+        label = {"stack": "堆砌", "spread": "扩散", "transform": "转锋"}.get(selected, selected)
+        suffix = f" · ID {official}" if official is not None else ""
+        return f"已确认笔触：{label}{suffix}"
+    if event == "brush_choice_retracted":
+        return f"笔触确认已撤回，待核对：{payload.get('choice_id', '未知')}"
     if event == "brush_stage1_options_observed":
         names = payload.get("names") or payload.get("options") or []
         return f"笔触候选：{' / '.join(str(name) for name in names)}"

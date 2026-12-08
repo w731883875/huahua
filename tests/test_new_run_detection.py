@@ -144,10 +144,14 @@ class NewRunDetectionTests(unittest.TestCase):
         previous = {"board": _board_payload(ENTRY_SCREEN_STATES)}
         self.assertTrue(_looks_like_new_run(_scene(NEW_DEAL_STATES), previous))
 
-    def test_void_layout_reshuffle_is_a_new_run(self) -> None:
-        """同一张画纸的 VOID 位置是固定的，换纸后重排（两局终局盘对照）。"""
+    def test_full_board_terrain_change_alone_cannot_start_a_new_run(self) -> None:
+        """结束动画会改变地形读数；满盘不能凭 VOID 重排推断新局。"""
         previous = {"board": _board_payload(ENTRY_SCREEN_STATES)}
-        self.assertTrue(_looks_like_new_run(_scene(OTHER_PAPER_TERMINAL_STATES), previous))
+        self.assertFalse(_looks_like_new_run(_scene(OTHER_PAPER_TERMINAL_STATES), previous))
+
+    def test_void_layout_reshuffle_with_open_cells_is_a_new_run(self) -> None:
+        previous = {"board": _board_payload(ENTRY_SCREEN_STATES)}
+        self.assertTrue(_looks_like_new_run(_scene(OTHER_PAPER_TERMINAL_STATES.replace('P', 'B', 1)), previous))
 
     def test_identical_board_is_not_a_new_run(self) -> None:
         previous = {"board": _board_payload(ENTRY_SCREEN_STATES)}
@@ -173,7 +177,8 @@ class NewRunDetectionTests(unittest.TestCase):
         self.assertTrue(_looks_like_new_run(scene, previous))
 
     def test_no_previous_step_is_a_new_run(self) -> None:
-        self.assertTrue(_looks_like_new_run(_scene(ENTRY_SCREEN_STATES), None))
+        self.assertTrue(_looks_like_new_run(_scene(NEW_DEAL_STATES), None))
+        self.assertFalse(_looks_like_new_run(_scene(ENTRY_SCREEN_STATES), None))
 
     def test_full_board_without_open_cells_is_not_a_new_run(self) -> None:
         """结算画面上棋盘仍然是满的：这时不该重置，等新画纸出现再说。"""

@@ -175,7 +175,7 @@ def compact_event(record, first_ts):
             'sequence': record.get('sequence'), 'payload': payload}
 
 
-def make_run(payload, archive_line, observations, recorder_records, brush_records=None):
+def make_run(payload, archive_line, observations, recorder_records, brush_records=None, brush_sessions=None):
     steps = copy.deepcopy(payload['steps'])
     start = float(payload.get('started_at') or 0)
     first_ts = start+float(steps[0].get('t') or 0)
@@ -304,15 +304,33 @@ def make_run(payload, archive_line, observations, recorder_records, brush_record
     notes.append('档案没有逐帧原图路径，不能用新识别器重新识别这些历史步骤。')
     if any((s.get('recording_evidence') or {}).get('truncated') for s in steps):
         notes.append('部分帧携带的事件超过 256 条；更早的完整事件需查看动作日志。')
+    from huahua_assistant.recording_integrity import archive_brush_sessions
+    final_brush = archive_brush_sessions(payload, brush_records, brush_sessions)
+    for summary in final_brush:
+        coverage = summary['coverage']
+        ids = '、'.join(str(i) for i in coverage['effect_ids']) or '暂无'
+        notes.append(f"本局最终已确认笔触 ID：{ids}。")
+        if coverage['logged_confirmations']:
+            notes.append(f"笔触确认日志核对：{coverage['matched_confirmations']}/{coverage['logged_confirmations']}；"
+                         f"待核对 {len(coverage['unmatched'])} 次。")
+        else:
+            notes.append('本局未保存独立确认次数，不能仅凭已有笔触数量认定全部记录。')
     return {'session': session, 'first_clock': clock(first_ts), 'last_clock': clock(last_ts),
             'started_clock': clock(start), 'archive_line': archive_line,
             'stats': statistics, 'notes': notes, 'steps': output_steps,
-            'recorder_checks': chain_issues, 'terminal': payload.get('terminal')}
+            'recorder_checks': chain_issues, 'terminal': payload.get('terminal'), 'brush_sessions': final_brush}
 
 
 def build_report(runtime, count=5):
     from huahua_assistant.brush_recording import EvidenceStore
     brush_records = EvidenceStore(runtime/'brush_evidence').records()
+    brush_sessions = {}
+    for path in (runtime/'brush_evidence'/'sessions').glob('*.json'):
+        try:
+            summary = json.loads(path.read_text(encoding='utf8'))
+            brush_sessions[summary['session']] = summary
+        except (OSError, ValueError, KeyError):
+            continue
     archives = runtime/'high_score_trajectories.jsonl'
     selected, ignored, bad = select_archives(archives, count)
     if not selected:
@@ -331,7 +349,7 @@ def build_report(runtime, count=5):
             observations[session].append({**record, '_line': line})
     recorder = [{**r, '_line': line} for line,r in read_rows(runtime/'auto_run_records.jsonl') if r is not None]
     report = {'schema': 'huahua-archive-replay-v1', 'generated_at': datetime.now(LOCAL).isoformat(),
-              'runs': [make_run(p, line, observations, recorder, brush_records) for _,p,line in selected],
+              'runs': [make_run(p, line, observations, recorder, brush_records, brush_sessions) for _,p,line in selected],
               'excluded_single_state': sorted(ignored, key=lambda x: x.get('finished_at') or 0, reverse=True),
               'invalid_archive_lines': bad, 'invalid_observation_lines': bad_obs,
               'sources': [{'name': name, 'bytes': (runtime/name).stat().st_size}

@@ -379,7 +379,8 @@ class HuahuaApp(tk.Tk):
         self.run_recorder = AutomaticRunRecorder(external_brush_choices=True)
         self.mouse_click_monitor = MouseClickMonitor()
         self.mouse_click_monitor.start()
-        self.brush_evidence = BrushEvidenceService(self.mouse_click_monitor, store=EvidenceStore(
+        self.brush_evidence = BrushEvidenceService(self.mouse_click_monitor,
+            on_choices=self.run_recorder.record_brush_choices, store=EvidenceStore(
             max_bytes=int(config_value("brush_recording.max_image_mb", 128)) * 1024 * 1024,
             mode=str(config_value("brush_recording.mode", "validation")),
         ))
@@ -874,6 +875,13 @@ class HuahuaApp(tk.Tk):
             if error:
                 text += " · " + {"image_budget_exhausted": "笔触图片已达上限",
                                   "id_only_requires_verified_accuracy": "笔触待准确率核验"}.get(error, "笔触记录需检查")
+            if service is not None and recorder_status is not None:
+                coverage = service.session_summary(recorder_status.session_id)["coverage"]
+                if coverage["logged_confirmations"]:
+                    text += f" · 笔触确认 {coverage['matched_confirmations']}/{coverage['logged_confirmations']}"
+                    if coverage["closed"] and coverage["unmatched"]:
+                        text += "（有缺项）"
+                        level = "waiting"
             monitor = getattr(self, "mouse_click_monitor", None)
             if monitor is not None and monitor.warning:
                 text += " · " + {"input_low_integrity": "点击通道受限，笔触使用日志与画面确认",
@@ -3275,6 +3283,15 @@ class HuahuaApp(tk.Tk):
             "finish_seen": finish_seen,
             "steps": reliable_steps[-240:],
         }
+        # Bind the UI archive to the independent recorder by recorded identity,
+        # never whichever run happens to be current when OCR finishes.
+        recorder_sessions = sorted({s.get("recording_evidence", {}).get("session")
+                                    for s in reliable_steps
+                                    if (s.get("recording_evidence") or {}).get("session")})
+        payload["recorder_sessions"] = recorder_sessions
+        service = getattr(self, "brush_evidence", None)
+        if service is not None:
+            payload["brush_sessions"] = [service.session_summary(s) for s in recorder_sessions]
         payload = _with_initial_aliases(payload)
         payload = _with_state_action_result_metadata(payload)
         saved = record_high_score_trajectory(payload, source="real_capture")

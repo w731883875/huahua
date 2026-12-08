@@ -349,7 +349,8 @@ class AutomaticRunRecorder:
                  external_brush_choices: bool = False) -> None:
         self._lock = threading.RLock()
         self._external_brush_choices = external_brush_choices
-        self._external_choice_states: dict[str, tuple] = {}
+        self._external_choice_states: dict[tuple[str, str], tuple] = {}
+        self._closed_choice_sessions: dict[str, dict] = {}
         self._writer = _AsyncJsonlWriter(path) if path is not None else None
         self._stable_frames = max(1, int(stable_frames))
         self.phase = "waiting"
@@ -922,6 +923,12 @@ class AutomaticRunRecorder:
         self._last_finished_signature = snapshot.board_signature if snapshot else None
         self.phase = "finished"
         self._finished_at = now
+        self._closed_choice_sessions[self.session_id] = {
+            "started_at": self.started_at, "sequence": self.sequence}
+        # Only pending OCR from recent runs may append to this writer. Older
+        # recovered records still retain their original sidecar/session summary.
+        if len(self._closed_choice_sessions) > 32:
+            del self._closed_choice_sessions[next(iter(self._closed_choice_sessions))]
         self._finish_frames = 0
         return emitted
 
@@ -1746,20 +1753,34 @@ class AutomaticRunRecorder:
         """Write durable outcomes from the dedicated recorder, once per change."""
         with self._lock:
             for choice in choices:
-                if choice.get("session") != self.session_id or not choice.get("choice_id"):
+                session = choice.get("session")
+                late = self._closed_choice_sessions.get(session) if session != self.session_id else None
+                if (session != self.session_id and late is None) or not choice.get("choice_id"):
                     continue
-                key = choice["choice_id"]
+                key = (session, choice["choice_id"])
                 state = (choice.get("status"), choice.get("selected_index"),
-                         choice.get("selected"), choice.get("canonical_affix_id"))
+                         choice.get("selected"), choice.get("canonical_affix_id"), choice.get("brush_effect_id"))
                 previous = self._external_choice_states.get(key)
                 if state == previous or (state[0] != "confirmed" and previous is None):
                     continue
                 self._external_choice_states[key] = state
                 if len(self._external_choice_states) > 256:
                     del self._external_choice_states[next(iter(self._external_choice_states))]
-                payload = {k: v for k, v in choice.items() if k not in {"cards", "session"}}
-                self._emit("brush_choice_confirmed" if state[0] == "confirmed" else "brush_choice_retracted",
-                           payload, time.time())
+                payload = copy.deepcopy({k: v for k, v in choice.items() if k not in {"cards", "session"}})
+                kind = "brush_choice_confirmed" if state[0] == "confirmed" else "brush_choice_retracted"
+                now = time.time()
+                if late is not None:
+                    event = {"schema": "huahua-auto-record-v1", "ts": round(now, 3),
+                             "session": session, "sequence": late["sequence"],
+                             "t": round(max(0.0, now-late["started_at"]), 3),
+                             "event": kind, "payload": payload, "after_finish": True}
+                    late["sequence"] += 1
+                    if self._writer is not None:
+                        self._writer.submit(event)
+                else:
+                    self._emit(kind, payload, now)
+                    if self.phase == "finished" and session in self._closed_choice_sessions:
+                        self._closed_choice_sessions[session]["sequence"] = self.sequence
 
     def _emit(
         self,

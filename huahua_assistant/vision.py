@@ -620,7 +620,9 @@ def analyze_scene_realtime(
     #
     # 所以只要没匹配就先自愈一次并落盘。自愈约 1.6 秒，之后同尺寸都走快路径。
     match = last_layout_match()
-    if match is not None and not match.get("matched"):
+    measured = None
+    if (match is not None and (match.get("width"), match.get("height")) == (width, height)
+            and not match.get("matched")):
         key = (width, height)
         # 同尺寸只自愈一次：自愈约 1.5 秒，如果每帧都跑，实时路径直接废掉
         # （实测 1.47s/帧）。落盘只在界面进程生效（``_LAYOUT_AUTOSAVE``），
@@ -631,11 +633,13 @@ def analyze_scene_realtime(
         else:
             recovered = _recover_board_rect(image, screen, width, height, drawing=True)
             if recovered is not None:
+                measured = recovered
                 _remember_board_layout(width, height, recovered)
                 screen = calibrated_layout(width, height, recovered)
                 _RECOVERED_LAYOUTS[key] = screen
 
-    active_rect = _pick_board_rect(image, screen, width, height, drawing=True)
+    # Reuse this frame's measured grid. A second search would be throttled.
+    active_rect = measured or _pick_board_rect(image, screen, width, height, drawing=True)
     if active_rect is None:
         # 「等待开画」是另一套布局（棋盘居中），必须先试它再自愈。
         # 自愈是按 active 比例做的全搜索，在等待画面上会选中 start 框并吃掉

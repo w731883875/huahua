@@ -380,9 +380,10 @@ class HuahuaApp(tk.Tk):
         self.mouse_click_monitor = MouseClickMonitor()
         self.mouse_click_monitor.start()
         self.brush_evidence = BrushEvidenceService(self.mouse_click_monitor,
-            on_choices=self.run_recorder.record_brush_choices, store=EvidenceStore(
+            on_choices=self.run_recorder.record_brush_choices,
+            on_recover=self.run_recorder.reconcile_brush_choices, store=EvidenceStore(
             max_bytes=int(config_value("brush_recording.max_image_mb", 128)) * 1024 * 1024,
-            mode=str(config_value("brush_recording.mode", "validation")),
+            mode=str(config_value("brush_recording.mode", "auto")),
         ))
         self.backpack_accumulator = BackpackAccumulator()
         self.backpack_session_key: str | None = None
@@ -904,7 +905,7 @@ class HuahuaApp(tk.Tk):
         self.status_var.set("正在完整识别游戏窗口...")
         self._set_notice("正在完整识别：会短暂隐藏工具窗口，避免识别到工具自身。", "info")
         self.auto_follow_generation += 1
-        self._stop_auto_follow_pump(wait=True)
+        self._stop_auto_follow_pump(wait=True, keep_brush=True)
         self.tracker.reset()
         self.withdraw()
         self.update_idletasks()
@@ -1580,14 +1581,15 @@ class HuahuaApp(tk.Tk):
                 ),
             )
         interval_ms = max(100, int(self.auto_follow_interval_var.get() or 100))
-        self.auto_follow_pump.start(interval=interval_ms / 1000.0)
         self.brush_evidence.start()
+        self.auto_follow_pump.start(interval=interval_ms / 1000.0)
         self.auto_follow_last_frame_at = time.monotonic()
 
-    def _stop_auto_follow_pump(self, *, wait: bool = False) -> None:
+    def _stop_auto_follow_pump(self, *, wait: bool = False, keep_brush: bool = False,
+                               pause_reason: str = "capture_stopped") -> None:
         evidence = getattr(self, "brush_evidence", None)
-        if evidence is not None:
-            evidence.stop()
+        if not keep_brush and evidence is not None and not evidence.stop_event.is_set():
+            evidence.stop(pause_reason)
         if self.auto_follow_pump is not None:
             self.auto_follow_pump.stop(wait=wait)
         self.auto_follow_pump = None
@@ -1602,14 +1604,15 @@ class HuahuaApp(tk.Tk):
 
     def _record_auto_snapshot(self, snapshot: FastVisionSnapshot | None, capture) -> object:
         with self._recording_lock:
-            # A frame being analysed when the log changed runs belongs to the
-            # old run. It must not seed the pending new run after analysis ends.
             captured_at = getattr(capture, "captured_wall_time", None)
             if captured_at is not None and captured_at < self._recording_boundary_received_at:
-                snapshot = None
+                snapshot, capture = None, None
             return self._record_auto_snapshot_locked(snapshot, capture)
 
     def _record_auto_snapshot_locked(self, snapshot: FastVisionSnapshot | None, capture) -> object:
+        # A slow frame from the previous run must not consume the new run's clicks.
+        if capture is None:
+            return self.run_recorder.process(None)
         clicks = self.mouse_click_monitor.drain()
         local_clicks: list[tuple[float, float, float]] = []
         window = capture.window
@@ -1631,11 +1634,13 @@ class HuahuaApp(tk.Tk):
         )
         service = getattr(self, "brush_evidence", None)
         if service is not None:
-            service.context(result.session_id if result.phase in {"opening", "playing"} else None, snapshot,
+            collecting = result.phase in {"opening", "playing"} and not self.run_recorder.awaiting_final_board
+            service.context(result.session_id if collecting else None, snapshot,
                             capture=capture)
             evidence = dict(result.evidence or {})
             evidence["brush_choices"] = service.evidence(result.session_id)
-            self.run_recorder.record_brush_choices(evidence["brush_choices"]["choices"])
+            if not getattr(service, "on_choices", None):
+                self.run_recorder.record_brush_choices(evidence["brush_choices"]["choices"])
             result = replace(result, evidence=evidence)
         return result
 
@@ -1656,8 +1661,9 @@ class HuahuaApp(tk.Tk):
                 if boundary == "new_run":
                     self._recording_boundary_received_at = received_at
                 if service is not None:
-                    choices = service.evidence(self.run_recorder.session_id)["choices"]
-                    self.run_recorder.record_brush_choices(choices)
+                    if not getattr(service, "on_choices", None):
+                        choices = service.evidence(self.run_recorder.session_id)["choices"]
+                        self.run_recorder.record_brush_choices(choices)
                     service.context(None, None, boundary=True)
                 self.run_recorder.process(None, observed_at=received_at, run_boundary=boundary)
                 if service is not None and boundary == "new_run":
@@ -1690,7 +1696,7 @@ class HuahuaApp(tk.Tk):
                     "warning",
                 )
             return
-        watcher = GameLogWatcher(path)
+        watcher = GameLogWatcher(path, recording_sink=self._route_recording_events)
         watcher.start()
         self.game_log_watcher = watcher
         self.game_log_missing_reported = False
@@ -1794,7 +1800,12 @@ class HuahuaApp(tk.Tk):
             if any(event.kind == "into" for event in events):
                 self.pending_new_run = True
                 record_observation("new_run_pending", {"trigger": "game_log_into"}, source="game_log")
-            self._route_recording_events(events)
+            pending = [event for event in events if not getattr(event, "recording_routed", False)
+                       and event.kind in {"into", "finish", "brush", "brush_click"}]
+            if pending:
+                self._route_recording_events(pending)
+                if hasattr(watcher, "recording_caught_up"):
+                    watcher.recording_caught_up()
             self._sync_game_log_status(watcher)
 
         # 先定「静默与否」。它只看 watcher 的时间戳，跟这一批事件无关，
@@ -1925,7 +1936,7 @@ class HuahuaApp(tk.Tk):
             self._schedule_auto_follow()
             return
         if self._app_overlaps_game_window():
-            self._stop_auto_follow_pump()
+            self._stop_auto_follow_pump(pause_reason="window_overlap")
             self.auto_follow_overlap_paused = True
             self._report_overlap_pause()
             self._schedule_auto_follow(delay_ms=1000)
@@ -1991,7 +2002,7 @@ class HuahuaApp(tk.Tk):
         return time.monotonic() - self.auto_follow_last_frame_at > AUTO_FOLLOW_STALL_SECONDS
 
     def _restart_stalled_auto_follow_pump(self) -> None:
-        self._stop_auto_follow_pump(wait=True)
+        self._stop_auto_follow_pump(wait=True, keep_brush=True)
         self.auto_follow_last_frame_at = time.monotonic()
         record_observation(
             "auto_follow_restart",
@@ -2139,7 +2150,7 @@ class HuahuaApp(tk.Tk):
         self.status_var.set("正在快速获取棋盘状态...")
         self._set_notice("正在快速获取：跳过 OCR，优先给出 1 秒级局面建议。", "info")
         self.auto_follow_generation += 1
-        self._stop_auto_follow_pump(wait=True)
+        self._stop_auto_follow_pump(wait=True, keep_brush=True)
         self.withdraw()
         self.update_idletasks()
         thread = threading.Thread(target=self._quick_capture_worker, daemon=True)

@@ -351,6 +351,7 @@ class AutomaticRunRecorder:
         self._external_brush_choices = external_brush_choices
         self._external_choice_states: dict[tuple[str, str], tuple] = {}
         self._closed_choice_sessions: dict[str, dict] = {}
+        self._retry_brush_writes = {}
         self._writer = _AsyncJsonlWriter(path) if path is not None else None
         self._stable_frames = max(1, int(stable_frames))
         self.phase = "waiting"
@@ -478,6 +479,7 @@ class AutomaticRunRecorder:
         now = time.time() if observed_at is None else float(observed_at)
         emitted: list[str] = []
         with self._lock:
+            self._retry_brush_events()
             if snapshot is not None and run_boundary != "new_run":
                 self._remember_terminal(snapshot)
             # A redraw often has no readable board. End the old run immediately
@@ -669,15 +671,18 @@ class AutomaticRunRecorder:
                 return
             self._closed = True
             writer = self._writer
+            if writer is not None:
+                self._retry_brush_events()
             self._writer = None
         if writer is None:
             self._close_report = {"settled": True, "error": None, "pending": 0}
             return
         status = writer.close()
+        unsent = len(self._retry_brush_writes)
         self._close_report = {
-            "settled": bool(status.settled) and not status.failures,
-            "error": status.last_error,
-            "pending": status.pending,
+            "settled": bool(status.settled) and not status.failures and not unsent,
+            "error": status.last_error or ("brush_events_pending" if unsent else None),
+            "pending": status.pending + unsent,
             "dropped": status.dropped,
             "failures": status.failures,
             "last_written_sequence": status.written_sequence,
@@ -1749,19 +1754,87 @@ class AutomaticRunRecorder:
                 )
         return emitted
 
+    @property
+    def awaiting_final_board(self):
+        return self._pending_log_finish
+
+    def _retry_brush_events(self):
+        if self._writer is None:
+            return
+        for key, event in list(self._retry_brush_writes.items()):
+            if not self._writer.submit(event):
+                break
+            del self._retry_brush_writes[key]
+
+    def _submit_recording_event(self, event):
+        if self._writer is None:
+            return
+        if event['event'] in {'brush_choice_confirmed', 'brush_choice_retracted'}:
+            if self._retry_brush_writes or not self._writer.submit(event):
+                self._retry_brush_writes[event['session'], event['sequence']] = event
+        else:
+            self._writer.submit(event)
+
+    @staticmethod
+    def _choice_state(choice):
+        return (choice.get("status"), choice.get("selected_index"), choice.get("selected"),
+                choice.get("canonical_affix_id"), choice.get("brush_effect_id"))
+
+    def reconcile_brush_choices(self, choices: list[dict]) -> None:
+        """Rebuild missing outcomes after restart from durable choice files."""
+        writer = self._writer
+        sessions = {c["session"] for c in choices if c.get("session")}
+        if not sessions or writer is None or not writer.path.is_file():
+            return
+        # Read outside the frame lock. Only previously started runs are eligible.
+        starts, sequences, states = {}, {}, {}
+        with writer.path.open(encoding="utf-8-sig", errors="replace") as source:
+            for line in source:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict) or row.get("session") not in sessions:
+                    continue
+                sid, kind = row["session"], row.get("event")
+                seq = row.get("sequence")
+                if not isinstance(seq, int):
+                    continue
+                sequences[sid] = max(sequences.get(sid, 0), seq + 1)
+                if kind == "run_started" and isinstance(row.get("ts"), (int, float)):
+                    starts[sid] = row["ts"]
+                payload = row.get("payload") or {}
+                if kind in {"brush_choice_confirmed", "brush_choice_retracted"} and payload.get("choice_id"):
+                    key = (sid, payload["choice_id"])
+                    if seq > states.get(key, (-1,))[0]:
+                        states[key] = seq, self._choice_state(payload)
+        with self._lock:
+            if self._closed:
+                return
+            for sid, start in starts.items():
+                if sid == self.session_id or sid in self._closed_choice_sessions:
+                    continue
+                self._closed_choice_sessions[sid] = {"sequence": sequences[sid], "started_at": start}
+                group = [c for c in choices if c.get("session") == sid]
+                for choice in group:
+                    key = (sid, choice["choice_id"])
+                    if key in states:
+                        self._external_choice_states[key] = states[key][1]
+                self.record_brush_choices(sorted(group, key=lambda c: c.get("observed_at") or 0))
+
     def record_brush_choices(self, choices: list[dict]) -> None:
         """Write durable outcomes from the dedicated recorder, once per change."""
         with self._lock:
+            self._retry_brush_events()
             for choice in choices:
                 session = choice.get("session")
                 late = self._closed_choice_sessions.get(session) if session != self.session_id else None
                 if (session != self.session_id and late is None) or not choice.get("choice_id"):
                     continue
                 key = (session, choice["choice_id"])
-                state = (choice.get("status"), choice.get("selected_index"),
-                         choice.get("selected"), choice.get("canonical_affix_id"), choice.get("brush_effect_id"))
+                state = self._choice_state(choice)
                 previous = self._external_choice_states.get(key)
-                if state == previous or (state[0] != "confirmed" and previous is None):
+                if state == previous or (state[0] != "confirmed" and (previous is None or previous[0] != "confirmed")):
                     continue
                 self._external_choice_states[key] = state
                 if len(self._external_choice_states) > 256:
@@ -1775,11 +1848,10 @@ class AutomaticRunRecorder:
                              "t": round(max(0.0, now-late["started_at"]), 3),
                              "event": kind, "payload": payload, "after_finish": True}
                     late["sequence"] += 1
-                    if self._writer is not None:
-                        self._writer.submit(event)
+                    self._submit_recording_event(event)
                 else:
                     self._emit(kind, payload, now)
-                    if self.phase == "finished" and session in self._closed_choice_sessions:
+                    if session in self._closed_choice_sessions:
                         self._closed_choice_sessions[session]["sequence"] = self.sequence
 
     def _emit(
@@ -1836,8 +1908,7 @@ class AutomaticRunRecorder:
         self._last_event_at = now
         if include_in_session:
             self._events.append(event)
-        if self._writer is not None:
-            self._writer.submit(event)
+        self._submit_recording_event(event)
         return kind
 
 

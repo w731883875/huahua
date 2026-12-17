@@ -6,7 +6,7 @@
 2. **所有二阶段词缀**各出现多少次，并且按阶段一笔触类型分组。
 
 关键在于「出现」不是「选中」：一次抽卡给两张卡，玩家挑了其中一张，另一张也
-算出现过。所以只能读 ``options`` 列表，不能读 ``selected``。
+算出现过。优先读独立录制的双卡，旧记录用 ``options`` 补充。
 
 统计口径的实测依据（2026-11-22 22:48 那局 ``run-20261122-144715`` 的完整序列）::
 
@@ -144,7 +144,7 @@ def iter_offers(rows: Iterable[dict[str, Any]]) -> Iterator[Offer]:
             yield Offer(kind="stage2", cards=cards, brush=brush, session=session, ts=ts)
 
 
-def _dedupe(offers: Iterable[Offer]) -> list[Offer]:
+def _dedupe(offers: Iterable[Offer], refreshes=None) -> list[Offer]:
     """去掉「同一屏被连记两次」的重复。
 
     实测有同一秒内 ``brush_stage1_options_observed`` 与 ``brush_stage1_selected``
@@ -162,7 +162,7 @@ def _dedupe(offers: Iterable[Offer]) -> list[Offer]:
                 and prev.cards == offer.cards
                 and prev.brush == offer.brush
             )
-            if same_screen:
+            if same_screen and not any(prev.ts < t <= offer.ts for t in (refreshes or {}).get(offer.session, ())):
                 continue
         kept.append(offer)
     return kept
@@ -178,9 +178,92 @@ class Report:
     last_at: float | None = None
 
 
-def build_report(rows: Iterable[dict[str, Any]]) -> Report:
+def _card_offer(record):
+    from .codes import resolve_affix
+    cards = record.get("cards") or []
+    stage = record.get("stage")
+    session, ts = record.get("session"), record.get("observed_at")
+    if (not session or ts is None or record.get("ocr_conflict") or len(cards) != DRAW_SIZE
+            or not all(c and c.get("stage") == stage for c in cards)):
+        return None
+    if stage == "direction" and all(c.get("name") in BRUSH_NAMES for c in cards):
+        return Offer("stage1", tuple(c["name"] for c in cards), None, session, ts)
+    if stage == "effect":
+        rules = [resolve_affix(c.get("canonical_affix_id") or c.get("brush_effect_id") or c.get("name"))
+                 for c in cards]
+        if all(rules) and rules[0].brush_type == rules[1].brush_type:
+            return Offer("stage2", tuple(r.display_name for r in rules), rules[0].brush_type.value, session, ts)
+    return None
+
+
+def _merged_offers(rows, choices):
+    refreshes = defaultdict(list)
+    sessions = set()
+    pending = {}
+    first_seen = {}
+    for row in rows:
+        sid = row.get("session")
+        sessions.add(sid)
+        event, ts = row.get("event"), row.get("ts")
+        if ts is None:
+            continue
+        if event == "affix_refresh_clicked":
+            refreshes[sid].append(ts)
+            pending.pop(sid, None)
+        elif event == "affix_options_observed":
+            pending[sid] = ts
+        elif event == "affix_choice_observed":
+            # The board pipeline emits the choice *after* the panel closes.
+            # Compare its first observation to the independent capture instead.
+            first_seen[sid, ts] = pending.pop(sid, ts)
+        elif event == "brush_stage1_options_observed" and len((row.get("payload") or {}).get("options") or []) == DRAW_SIZE:
+            pending.pop(sid, None)
+    # A short animation can split one panel into consecutive recordings.
+    # An intervening refresh or a separate confirmation always starts a new draw.
+    panels = defaultdict(list)
+    for record in sorted((r for r in choices if r.get("session") in sessions),
+                         key=lambda r: r.get("observed_at") or 0):
+        offer = _card_offer(record)
+        if not offer:
+            continue
+        group = panels[offer.session]
+        end = record.get("closed_at") or record.get("last_visible_at") or offer.ts
+        signal = (record.get("game_log_confirmation") or record.get("game_log_observation") or {}).get("ts")
+        if signal is None or not offer.ts <= signal <= end + .15:
+            signal = record.get("confirmed_at")
+        if group:
+            previous, last, prior = group[-1]
+            if (previous.kind == offer.kind and previous.cards == offer.cards
+                    and (offer.ts <= last + .75 or (offer.kind == "stage1" and prior is None))
+                    and (signal is None or prior is None or signal == prior)
+                    and not any(previous.ts < t <= offer.ts for t in refreshes[offer.session])):
+                group[-1] = previous, max(last, end), prior or signal
+                continue
+        group.append((offer, end, signal))
+    for group in panels.values():
+        for offer, _, _ in group:
+            yield offer
+    for legacy in _dedupe(iter_offers(rows), refreshes):
+        # Keep old observations for missing rounds, including partial sessions.
+        ts = first_seen.get((legacy.session, legacy.ts), legacy.ts) if legacy.kind == "stage2" else legacy.ts
+        group = panels[legacy.session]
+        for index, (offer, end, _) in enumerate(group):
+            if offer.kind != legacy.kind:
+                continue
+            if (legacy.kind == "stage1" and offer.cards == legacy.cards and index + 1 < len(group)
+                    and group[index + 1][0].kind == "stage2" and group[index + 1][0].ts <= end + .75):
+                # A slow stage-one read may arrive while its effect page is up.
+                end = group[index + 1][1]
+            if (offer.ts - .75 <= ts <= end + .75
+                    and not any(min(offer.ts, ts) < t <= max(offer.ts, ts) for t in refreshes[offer.session])):
+                break
+        else:
+            yield legacy
+
+
+def build_report(rows: Iterable[dict[str, Any]], *, choices=()) -> Report:
     rows = list(rows)
-    offers = _dedupe(iter_offers(rows))
+    offers = _merged_offers(rows, choices)
     report = Report()
     report.runs = sum(1 for row in rows if row.get("event") == "run_started")
     for offer in offers:
@@ -316,7 +399,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="输出 JSON 而不是表格")
     parsed = parser.parse_args(argv)
 
-    report = build_report(_load(Path(parsed.records)))
+    from .brush_recording import EvidenceStore
+    records = Path(parsed.records)
+    store = EvidenceStore(records.parent / "brush_evidence")
+    report = build_report(_load(records), choices=store.records().values())
     if parsed.json:
         payload = {
             "runs": report.runs,

@@ -6,6 +6,7 @@ choice UUID, never to whichever game happens to be open when OCR finishes.
 """
 from __future__ import annotations
 
+import copy
 import ctypes
 import hashlib
 import json
@@ -125,15 +126,19 @@ def _card_ocr_variants(card):
     yield from ((detail, 3.), (detail, 3.5))
 
 
-def read_card(card):
+def read_card(card, *, retry_scale=False):
     attempts = []
-    for variant, factor in _card_ocr_variants(card):
-        lines = windows_ocr.recognize_chinese_lines(cv2.resize(
-            variant, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC))
-        result = match_card(lines)
-        attempts.append(list(lines))
-        if result.get("name"):
-            return result, attempts
+    for scale in ((1., 1.2) if retry_scale else (1.,)):
+        sample = card if scale == 1 else cv2.resize(card, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        for index, (variant, factor) in enumerate(_card_ocr_variants(sample)):
+            if scale != 1 and index >= 2:
+                break
+            lines = windows_ocr.recognize_chinese_lines(cv2.resize(
+                variant, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC))
+            result = match_card(lines)
+            attempts.append(list(lines))
+            if result.get("name"):
+                return result, attempts
     return result, attempts
 
 
@@ -214,6 +219,22 @@ def choice_at_time(record, timestamp):
     return result
 
 
+def _id_only(record):
+    result = dict(record)
+    result.pop("selected", None)
+    result.pop("name", None)
+    if "samples" in result:
+        result["samples"] = []
+    if "cards" in result:
+        result["cards"] = [
+            {k: v for k, v in c.items() if k != "name"} if c and c.get("stage") == "effect" else c
+            for c in result["cards"]]
+    if result.get("paint_observation"):
+        result["paint_observation"] = {k: v for k, v in result["paint_observation"].items()
+                                       if k != "brush_text"}
+    return result
+
+
 class EvidenceStore:
     def __init__(self, root=ROOT, *, max_bytes=DEFAULT_MAX_BYTES, mode="validation"):
         self.root = Path(root)
@@ -223,7 +244,7 @@ class EvidenceStore:
         self.last_error = None
         self.requested_mode = mode
         self.mode = "validation"
-        if mode == "id_only" and self.audit()["eligible"]:
+        if mode in {"auto", "id_only"} and self.audit()["eligible"]:
             self.mode = "id_only"
         elif mode == "id_only":
             self.last_error = "id_only_requires_verified_accuracy"
@@ -238,13 +259,33 @@ class EvidenceStore:
                 continue
         return result
 
+    def sessions(self):
+        for path in (self.root / "sessions").glob("*.json"):
+            try:
+                summary = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(summary, dict) and summary.get("session") == path.stem:
+                    yield summary
+            except (OSError, ValueError):
+                continue
+
     def audit(self):
         path = self.root / "reviews.json"
         try:
             reviews = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             reviews = []
-        return audit_report(self.records(), reviews if isinstance(reviews, list) else [])
+        reviews = reviews if isinstance(reviews, list) else []
+        records = self.records() if reviews else {}
+        report = audit_report(records, reviews)
+        if report["eligible"]:
+            reviewed = {records[r["choice_id"]]["session"] for r in reviews
+                        if r.get("choice_id") in records and records[r["choice_id"]].get("session")
+                        and r.get("recognizer_revision") == report["recognizer_revision"]}
+            gaps = sum(len((s.get("coverage") or {}).get("unmatched", []))
+                       for s in self.sessions() if s["session"] in reviewed)
+            report["unmatched_confirmations"] = gaps
+            report["eligible"] = not gaps
+        return report
 
     def write(self, record):
         with self.lock:
@@ -252,13 +293,7 @@ class EvidenceStore:
             directory.mkdir(parents=True, exist_ok=True)
             target = directory / (record["choice_id"] + ".json")
             temp = target.with_suffix(".tmp")
-            persisted = json.loads(json.dumps(record))
-            if self.mode == "id_only":
-                persisted.pop("selected", None)
-                persisted["samples"] = []
-                for card in persisted.get("cards", []):
-                    if card and card.get("stage") == "effect":
-                        card.pop("name", None)
+            persisted = _id_only(record) if self.mode == "id_only" else record
             temp.write_text(json.dumps(persisted, ensure_ascii=False, indent=2), encoding="utf-8")
             temp.replace(target)
 
@@ -533,11 +568,15 @@ class ChoiceTracker:
         if record.get("confirmed_at") is None:
             # One unique three-edge frame is evidence, but is not a confirmed
             # selection. Preserve it for independent log + closure reconciliation.
+            prior = (record.get("selection_candidate") or {}).get("index")
             record["selection_candidate"] = ({"index": index, "ts": ts,
                                               "first_seen": self.visual_first_seen,
                                               "frames": self.visual_count}
                                              if index is not None else None)
-            self._write(record)
+            if (prior != index or (index is not None and self.visual_count == 2)
+                    or ts - getattr(self, "_last_visible_write", ts - 1) >= .5):
+                self._last_visible_write = ts
+                self._write(record)
         if index is None or self.visual_count < 2 or record.get("confirmed_at") is not None:
             return
         if self.visual_validated_at is None:
@@ -1094,6 +1133,8 @@ class ChoiceTracker:
     def _write(self, record):
         record["storage_mode"] = self.store.mode
         record["storage_warning"] = self.store.last_error
+        if self.on_record is not None:
+            record["sync_run_log"] = True
         self.store.write(record)
         if self.on_record is not None:
             self.on_record(record)
@@ -1126,6 +1167,54 @@ class ChoiceTracker:
                 "col": min(5, int((x-board.x)*6/board.w)), "ts": ts,
                 "source": "board_click", "status": "unverified"}
             self._write(record)
+
+    def _observe_placement(self, record, snapshot, ts):
+        if record.get("placement") or self.suspended or self.active is not None:
+            return
+        current = snapshot.current
+        if not current.subtype or current.category == "unknown":
+            return
+        anchor = snapshot.current_anchor
+        if anchor is None:
+            if len(snapshot.tiles) == 36 and record.get("status") == "confirmed":
+                self._preplacement = (record["choice_id"], ts, current, snapshot.tiles, self.observation_epoch)
+            return
+        click = record.get("placement_click")
+        if click and (ts < click["ts"] or anchor != (click["row"], click["col"])):
+            return
+        tiles = {(t.row, t.col): t for t in snapshot.tiles}
+        tile = tiles.get(anchor)
+        if not tile or tile.paint_category != current.category or tile.paint_subtype != current.subtype:
+            return
+        baseline = getattr(self, "_preplacement", None)
+        before = {}
+        if (baseline and baseline[0] == record["choice_id"] and 0 < ts - baseline[1] <= 5
+                and baseline[2].subtype == current.subtype and baseline[2].category == current.category
+                and baseline[4] == self.observation_epoch):
+            before = {(t.row, t.col): t for t in baseline[3]}
+        if not click:
+            if (record.get("status") != "confirmed" or len(before) != 36 or before.keys() != tiles.keys()
+                    or before[anchor].state not in {"blank", "blocked", "void", "faded"}
+                    or any(t.state == "unknown" or t.confidence < .7 for t in (*before.values(), *tiles.values()))
+                    or {p for p, t in tiles.items() if t.state == "paint" and before[p].state != "paint"} != {anchor}):
+                return
+        placement = {"row": anchor[0], "col": anchor[1], "ts": ts, "status": "associated",
+                     "source": "board_click_and_anchor_and_paint" if click else "board_change_and_anchor_and_paint",
+                     "category": current.category, "subtype": current.subtype, "level": tile.paint_level,
+                     "direction": current.direction, "identity_proven": False}
+        if before:
+            from .game_model import _scope_cells
+            placement["before_ts"] = baseline[1]
+            placement["scope_level_changes"] = [
+                {"row": p[0], "col": p[1], "before": before[p].paint_level, "after": tiles[p].paint_level}
+                for p in _scope_cells(*anchor, current.direction)
+                if p in before and p in tiles and p != anchor
+                and before[p].paint_subtype and before[p].paint_subtype == tiles[p].paint_subtype
+                and before[p].paint_category == tiles[p].paint_category
+                and None not in (before[p].paint_level, tiles[p].paint_level)
+                and before[p].paint_level != tiles[p].paint_level]
+        record["placement"] = placement
+        self._write(record)
 
     def observe_paint(self, session, snapshot, ts, *, frame=None, geometry=None):
         """Independent text corroboration, explicitly not proof of paint identity."""
@@ -1166,17 +1255,8 @@ class ChoiceTracker:
                    for r in self.records.values()):
                 return
             self._confirm_from_paint(record, snapshot, reading, ts, frame, geometry)
-            click = record.get("placement_click")
-            if click and snapshot.current_anchor == (click["row"], click["col"]):
-                tile = next((t for t in snapshot.tiles if (t.row, t.col) == snapshot.current_anchor), None)
-                if (tile is not None and current.subtype and tile.paint_subtype == current.subtype
-                        and tile.paint_category == current.category):
-                    record["placement"] = {**click, "status": "associated",
-                                           "source": "board_click_and_anchor_and_paint",
-                                           "identity_proven": False}
+            self._observe_placement(record, snapshot, ts)
             if not current.brush_effect_text:
-                if record.get("placement"):
-                    self._write(record)
                 return
             observation = {"subtype": current.subtype, "category": current.category,
                            "level": current.level, "anchor": snapshot.current_anchor,
@@ -1412,9 +1492,10 @@ def detect_backpack(frame, board):
 
 
 class BrushEvidenceService:
-    def __init__(self, monitor, *, store=None, on_choices=None):
+    def __init__(self, monitor, *, store=None, on_choices=None, on_recover=None):
         self.store = store or EvidenceStore()
         self.on_choices = on_choices
+        self.on_recover = on_recover
         self._confirmations = {}
         self._closed_sessions = set()
         self._session_json = {}
@@ -1423,6 +1504,10 @@ class BrushEvidenceService:
         self.monitor = monitor
         self.session = None
         self.stop_event = threading.Event()
+        self.wake_capture = threading.Event()
+        self.sample_health = {}
+        self._burst_until = 0.
+        self._pause_reason = None
         self.close_event = threading.Event()
         self.jobs = queue.Queue(maxsize=16)
         self.thread = None
@@ -1437,20 +1522,22 @@ class BrushEvidenceService:
         self._pending_game_events = []
 
     def start(self):
+        self._pause_reason = None
         if self.thread is not None and self.thread.is_alive():
             self.stop_event.clear()
             return
         self.stop_event.clear()
         self.close_event.clear()
         if self.worker is None or not self.worker.is_alive():
-            self._recover_pending()
             self.worker = threading.Thread(target=self._work, name="BrushEvidenceOCR", daemon=True)
             self.worker.start()
         self.thread = threading.Thread(target=self._sample, name="BrushEvidenceCapture", daemon=True)
         self.thread.start()
 
-    def stop(self):
+    def stop(self, reason="capture_stopped"):
+        self._pause_reason = reason
         self.stop_event.set()
+        self.wake_capture.set()
         if self.thread is not None:
             self.thread.join(timeout=.6)
         try:
@@ -1473,12 +1560,14 @@ class BrushEvidenceService:
                         self._closed_sessions.add(self.session)
                         self._publish_session(self.session)
                     self.session = session
+                    self._burst_until = 0.
+                    self.wake_capture.set()
                     if session is None:
                         self._pending_game_events.clear()
                     else:
-                        for event, received_at in self._pending_game_events:
-                            self._remember_confirmation(session, event.game_time.timestamp(), received_at, event.name)
-                            self.tracker.observe_game_log(session, event.game_time.timestamp(), received_at, event.name)
+                        for event, received_at, pause_reason in self._pending_game_events:
+                            self._remember_confirmation(session, event.game_time.timestamp(), received_at,
+                                                        event.name, pause_reason)
                         self._pending_game_events.clear()
                         self._publish_session(session)
                 window = capture.window if capture is not None else None
@@ -1497,34 +1586,44 @@ class BrushEvidenceService:
 
     def game_events(self, events):
         with self.tracker.lock:
-            if self.stop_event.is_set():
-                return
             for event in events:
+                paused = self.stop_event.is_set()
+                if not paused and event.kind in {"brush", "brush_click"}:
+                    self._burst_until = time.monotonic() + 1.5
+                    self.wake_capture.set()
                 if event.kind != "brush_click" or event.game_time is None:
                     continue
+                reason = ((self._pause_reason or "capture_stopped") if paused else
+                          "window_unavailable" if self.tracker.suspended else None)
                 if self.session is None:
-                    self._pending_game_events.append((event, time.time()))
+                    self._pending_game_events.append((event, time.time(), reason))
                     del self._pending_game_events[:-16]
                     continue
                 try:
                     received_at = time.time()
-                    self._remember_confirmation(self.session, event.game_time.timestamp(), received_at, event.name)
-                    self.tracker.observe_game_log(self.session, event.game_time.timestamp(), received_at, event.name)
+                    self._remember_confirmation(self.session, event.game_time.timestamp(), received_at, event.name, reason)
                     self._publish_session(self.session)
                 except OSError as exc:
                     self.last_error = f"storage:{type(exc).__name__}:{exc}"
 
-    def _remember_confirmation(self, session, ts, received_at, name):
+    def _remember_confirmation(self, session, ts, received_at, name, pause_reason=None):
         if name == "S8_HZXY_DrawPaper_Brushwork_Click":
-            self._confirmations.setdefault(session, {})[ts] = {
-                "ts": ts, "received_at": received_at, "name": name}
+            item = {"ts": ts, "received_at": received_at, "name": name}
+            if pause_reason:
+                item["paused"] = pause_reason
+            saved = self._confirmations.setdefault(session, {}).setdefault(ts, item)
+            if not saved.get("paused"):
+                self.tracker.observe_game_log(session, ts, received_at, name)
 
     def _choice_updated(self, record):
         # Runs after the sidecar is durable, including on the OCR thread.
         # Delivery must not depend on another successful board capture.
         if self.on_choices is not None:
             self.on_choices([self._compact_choice(record)])
-        self._publish_session(record["session"])
+        # Detailed observation changes are already durable in the choice file.
+        # Publish the aggregate for state transitions, not every highlight frame.
+        if record.get("closed_at") is not None:
+            self._publish_session(record["session"])
 
     def session_summary(self, session):
         from .recording_integrity import choice_summary
@@ -1537,12 +1636,17 @@ class BrushEvidenceService:
                 self._saved_summaries[session] = saved
             saved = self._saved_summaries[session]
             choices = {r['choice_id']: r for r in saved.get('choices', [])}
-            choices.update({r['choice_id']: self._compact_choice(r) for r in self.tracker.for_session(session)})
+            choices.update({r['choice_id']: self._compact_choice(r) for r in self.tracker.records.values()
+                            if r["session"] == session})
             logs = {e['ts']: e for e in saved.get('confirmations', [])}
             logs.update(self._confirmations.get(session, {}))
-            return choice_summary(session, choices.values(), logs.values(),
+            summary = choice_summary(session, choices.values(), logs.values(),
                                   closed=session in self._closed_sessions or
                                   bool((saved.get('coverage') or {}).get('closed')))
+            sampling = self.sample_health.get(session) or saved.get("sampling")
+            if sampling:
+                summary["sampling"] = dict(sampling)
+            return summary
 
     def _publish_session(self, session):
         if not session:
@@ -1567,15 +1671,13 @@ class BrushEvidenceService:
                   "brush_effect_candidate_ids",
                   "clicked_at", "confirmed_at",
                   "selection_at", "selection_source", "confirmation_source", "resolved_at",
-                  "brush_type", "brush_code", "cards", "next_choice_id",
+                  "brush_type", "brush_code", "cards", "next_choice_id", "previous_choice_id",
                   "transition_evidence", "game_log_confirmation", "game_log_observation", "confirmation_checks",
                   "ocr_conflict", "ocr_conflict_slots", "ocr_category_conflict",
                   "brush_effect_id_status", "brush_effect_id_source", "brush_effect_table",
                   "paint_observation", "placement", "placement_click")
         result = {k:v for k,v in record.items() if k in fields}
-        if self.store.mode == "id_only":
-            result.pop("selected", None)
-        return result
+        return copy.deepcopy(_id_only(result) if self.store.mode == "id_only" else result)
 
     def evidence(self, session):
         summary = self.session_summary(session)
@@ -1620,15 +1722,19 @@ class BrushEvidenceService:
         last_grid_probe = 0.0
         while not self.stop_event.is_set():
             started = time.monotonic()
+            self.wake_capture.clear()
             try:
                 if self.session is None:
-                    self.stop_event.wait(.2)
+                    self.wake_capture.wait(.2)
                     continue
                 session = self.session
+                health = self.sample_health.setdefault(session, {"samples": 0, "no_cards": 0,
+                    "grid_missing": 0, "paused": 0, "last": None, "max_gap": 0})
                 window = find_capture_window()
                 if window is None or not window.captureable or not _foreground_matches(window):
+                    health["paused"] += 1
                     self.tracker.suspend(time.time())
-                    self.stop_event.wait(.2)
+                    self.wake_capture.wait(.2)
                     continue
                 geometry = (window.hwnd, window.left, window.top, window.width, window.height)
                 # Independent MSS context, no concurrent access to WGC/DXCam sessions.
@@ -1659,7 +1765,13 @@ class BrushEvidenceService:
                         board = None
                 # Non-consuming click feed; board recorder keeps its own queue.
                 clicks = [c for c in self.monitor.since(self.last_click) if c.ts <= ts]
-                self._accept_sample(frame, found, geometry, ts, session, clicks, board=board)
+                health["samples"] += 1
+                health["no_cards"] += int(found is None)
+                health["grid_missing"] += int(board is None)
+                if health["last"] is not None:
+                    health["max_gap"] = max(health["max_gap"], round(ts-health["last"], 3))
+                health["last"] = ts
+                self._accept_sample(frame, found, geometry, ts, session, clicks, board=board, checked=True)
             except Exception as exc:
                 self.last_error = f"capture:{type(exc).__name__}:{exc}"
             finally:
@@ -1667,14 +1779,15 @@ class BrushEvidenceService:
                     self._publish_status(time.time())
                 except OSError as exc:
                     self.last_error = f"status:{type(exc).__name__}:{exc}"
-            self.stop_event.wait(max(.01, SAMPLE_INTERVAL-(time.monotonic()-started)))
+            interval = SAMPLE_INTERVAL / 2 if time.monotonic() < self._burst_until else SAMPLE_INTERVAL
+            self.wake_capture.wait(max(.01, interval-(time.monotonic()-started)))
 
-    def _accept_sample(self, frame, found, geometry, ts, session, clicks, *, board=None):
+    def _accept_sample(self, frame, found, geometry, ts, session, clicks, *, board=None, checked=False):
         """Process a capture only under its original session and window geometry."""
         with self.tracker.lock:
             if session != self.session or session is None or self.stop_event.is_set():
                 return
-            if self.tracker.active is not None:
+            if not checked and self.tracker.active is not None:
                 recovered = self.tracker.recover_visible_cards(frame, geometry, board)
                 if recovered:
                     found = recovered
@@ -1710,7 +1823,8 @@ class BrushEvidenceService:
             if not found:
                 self.tracker.absent(ts)
                 self.tracker.observe_logged_transition(frame, board, geometry, session, ts)
-                self.tracker.observe_backpack(detect_backpack(frame, board), frame, board, geometry, session, ts)
+                if 0 <= ts-self.tracker.last_seen <= 3 and self.tracker.board_signature is not None:
+                    self.tracker.observe_backpack(detect_backpack(frame, board), frame, board, geometry, session, ts)
                 return
             _, rects, confirm = found
             if cards is None:
@@ -1719,7 +1833,13 @@ class BrushEvidenceService:
             if self.tracker.last_seen == ts:
                 self.tracker.observe_board(frame, board, geometry, ts)
             if retain:
-                images = [self.store.save_crop(card) for card in cards]
+                images = []
+                for card in cards:
+                    try:
+                        images.append(self.store.save_crop(card))
+                    except (OSError, cv2.error) as exc:
+                        self.store.last_error = f"crop:{type(exc).__name__}"
+                        images.append(None)
                 self.tracker.reading(key, [], {"captured_at": ts, "images": images, "ocr_pending": True})
                 try:
                     self.jobs.put_nowait((key, cards, ts, images))
@@ -1738,7 +1858,7 @@ class BrushEvidenceService:
             try:
                 results, texts = [], []
                 for card in cards:
-                    result, attempts = read_card(card)
+                    result, attempts = read_card(card, retry_scale=True)
                     results.append(result)
                     texts.append(attempts)
                 sample = {"captured_at": ts, "images": images}
@@ -1747,12 +1867,22 @@ class BrushEvidenceService:
                 self.tracker.reading(key, results, sample)
             except Exception as exc:
                 self.last_error = f"ocr:{type(exc).__name__}:{exc}"
+                self._recovery_pending = True
             finally:
                 self.jobs.task_done()
 
     def _recover_pending(self):
         self._recovery_pending = False
-        for record in self.store.records().values():
+        records = self.store.records()
+        if self.on_recover is not None:
+            try:
+                self.on_recover([self._compact_choice(r) for r in records.values()
+                                 if r.get("sync_run_log") and r.get("session")])
+            except (OSError, ValueError) as exc:
+                self.last_error = f"run_log_recovery:{type(exc).__name__}:{exc}"
+            else:
+                self.on_recover = None
+        for record in records.values():
             if record.get("recognizer_revision") != recognizer_revision():
                 continue
             for sample in record.get("samples", []):
@@ -1767,11 +1897,20 @@ class BrushEvidenceService:
                                                cv2.IMREAD_COLOR) for name in images)
                     if any(card is None for card in cards):
                         continue
+                    with self.tracker.lock:
+                        previous = record
+                        for _ in range(4):
+                            previous = records.get(previous.get("previous_choice_id"))
+                            if not previous or previous.get("session") != record.get("session"):
+                                break
+                            self.tracker.records.setdefault(previous["choice_id"], previous)
+                            if previous.get("stage") != "unknown":
+                                break
                     self.jobs.put_nowait((record["choice_id"], cards, sample["captured_at"], images))
                     self._recovered_samples.add(sample_key)
                 except queue.Full:
                     self.last_error = "pending_recovery_queue_full"
                     self._recovery_pending = True
                     return
-                except (OSError, ValueError):
+                except (OSError, ValueError, cv2.error):
                     self.last_error = "pending_crop_unreadable"

@@ -66,7 +66,10 @@ class ResizedWindowLayoutTests(unittest.TestCase):
     def test_calibrated_layout_recognises_all_five_paints(self) -> None:
         image = _image()
         layout = calibrated_layout(WIDTH, HEIGHT, TRUE_RECT)
-        with patch.object(vision, "load_layout", return_value=layout):
+        stale = {"width": 1765, "height": 965, "matched": False}
+        with patch.object(vision, "load_layout", return_value=layout), patch.object(
+            vision, "last_layout_match", return_value=stale
+        ):
             vision.reset_vision_caches()
             rect = vision._screen_layout(WIDTH, HEIGHT).board_rect(WIDTH, HEIGHT)
             self.assertEqual(TRUE_RECT, rect)
@@ -74,6 +77,17 @@ class ResizedWindowLayoutTests(unittest.TestCase):
             scene = vision.analyze_scene_realtime(image)
         self.assertIsNotNone(scene)
         self.assertEqual(TRUE_RECT, scene.board.rect)
+
+    def test_new_size_uses_measured_grid_without_second_guess(self) -> None:
+        missing = {"width": WIDTH, "height": HEIGHT, "matched": False}
+        with patch.object(vision, "load_layout", return_value=ScreenLayout()), patch.object(
+            vision, "last_layout_match", return_value=missing
+        ), patch.object(vision, "_recover_board_rect", side_effect=[TRUE_RECT]) as recover, patch.object(
+            vision, "_pick_board_rect", return_value=WRONG_RECT
+        ):
+            scene = vision.analyze_scene_realtime(_image())
+        self.assertEqual(TRUE_RECT, scene.board.rect)
+        recover.assert_called_once()
 
     def test_realtime_self_heals_without_a_calibration(self) -> None:
         """没有这组尺寸的标定时，实时路径应自愈一次并交回真框。"""

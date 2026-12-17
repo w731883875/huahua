@@ -6,10 +6,12 @@ import threading
 import time
 from collections import Counter
 from dataclasses import asdict, is_dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .codes import affix_code, brush_code, canonical_affix_id
+from .codes import affix_code, brush_code, canonical_affix_id, resolve_affix
+from .recording_integrity import archive_brush_sessions
 from .config import config_value
 from .outcome_learning import (
     build_outcome_risk_report,
@@ -323,9 +325,10 @@ _LEARNING_STATS_CACHE: dict[str, Any] | None = None
 
 
 def _logs_signature() -> tuple[tuple[bool, int, int], ...]:
-    """三个学习日志的 ``(存在, 字节数, mtime_ns)`` 组合签名。"""
+    """笔触汇总原子替换后，晚到的确认和撤回应使学习缓存失效。"""
     return tuple(
-        _file_signature(path) for path in (OBSERVATION_LOG, CORRECTION_LOG, TRAJECTORY_LOG)
+        _file_signature(path) for path in (OBSERVATION_LOG, CORRECTION_LOG, TRAJECTORY_LOG,
+                                           TRAJECTORY_LOG.parent / "brush_evidence" / "sessions")
     )
 
 
@@ -799,12 +802,22 @@ def _publish_stats_cache(stats: dict[str, Any]) -> None:
         _LEARNING_STATS_CACHE_SIGNATURE = _logs_signature()
 
 
+@lru_cache(maxsize=1)
+def _brush_summaries(directory: Path, signature: tuple[bool, int, int]):
+    from .brush_recording import EvidenceStore
+    if not signature[0]:
+        return {}
+    return {s["session"]: s for s in EvidenceStore(directory.parent).sessions()}
+
+
 def _build_complete_stats(
     events: list[dict[str, Any]],
     corrections: list[dict[str, Any]] | None = None,
     trajectories: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    stats = _build_stats(events, corrections, trajectories)
+    directory = TRAJECTORY_LOG.parent / "brush_evidence" / "sessions"
+    summaries = _brush_summaries(directory, _file_signature(directory)) if trajectories else {}
+    stats = _build_stats(events, corrections, trajectories, brush_summaries=summaries)
     stats["outcome_risk"] = build_outcome_risk_report(
         events,
         trajectories or [],
@@ -817,6 +830,7 @@ def _build_stats(
     events: list[dict[str, Any]],
     corrections: list[dict[str, Any]] | None = None,
     trajectories: list[dict[str, Any]] | None = None,
+    *, brush_summaries=None,
 ) -> dict[str, Any]:
     events = [event for event in events if event.get("source") == "real_capture"]
     corrections = [event for event in (corrections or []) if event.get("source") == "real_capture"]
@@ -1060,7 +1074,30 @@ def _build_stats(
             trajectory_scores.append(float(final_score))
         previous_brush_choice: str | None = None
         previous_affix_choice: str | None = None
+        authoritative = set()
+        for session in archive_brush_sessions(payload, summaries=brush_summaries):
+            if session.get("choices") or session.get("confirmations"):
+                authoritative.add(session["session"])
+            for choice in session["choices"]:
+                if choice.get("status") != "confirmed":
+                    continue
+                if choice.get("stage") == "direction":
+                    name = choice.get("brush_type") or choice.get("selected")
+                    code = choice.get("brush_code") or brush_code(name)
+                    if name:
+                        imitation_brush_choices[name] += 1
+                    if code:
+                        imitation_brush_choice_codes[code] += 1
+                elif choice.get("stage") == "effect":
+                    rule = resolve_affix(choice.get("canonical_affix_id") or choice.get("brush_effect_id"))
+                    if rule:
+                        imitation_affix_choices[rule.display_name] += 1
+                        imitation_affix_choice_ids[rule.canonical_affix_id] += 1
+                        if code := affix_code(rule):
+                            imitation_affix_choice_codes[code] += 1
         for step in payload.get("steps") or []:
+            sid = (step.get("recording_evidence") or {}).get("session")
+            legacy = not authoritative or (sid and sid not in authoritative)
             action = step.get("action") or step.get("type") or "unknown"
             inferred = step.get("inferred_action") or {}
             trajectory_actions[str(action)] += 1
@@ -1120,7 +1157,7 @@ def _build_stats(
             if step.get("affix_code"):
                 trajectory_affix_codes[str(step.get("affix_code"))] += 1
             chosen_brush_key = str(chosen_brush_code or chosen_brush or "")
-            if chosen_brush_key and chosen_brush_key != previous_brush_choice:
+            if legacy and chosen_brush_key and chosen_brush_key != previous_brush_choice:
                 if chosen_brush:
                     imitation_brush_choices[str(chosen_brush)] += 1
                 if chosen_brush_code:
@@ -1135,7 +1172,7 @@ def _build_stats(
                 or canonical_affix_id(chosen_affix_code or chosen_affix)
             )
             chosen_affix_key = str(chosen_affix_id or chosen_affix_code or chosen_affix or "")
-            if chosen_affix_key and chosen_affix_key != previous_affix_choice:
+            if legacy and chosen_affix_key and chosen_affix_key != previous_affix_choice:
                 if chosen_affix:
                     imitation_affix_choices[str(chosen_affix)] += 1
                 if chosen_affix_code:

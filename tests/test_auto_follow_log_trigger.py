@@ -96,9 +96,9 @@ def _app(
     scheduled: list[tuple[int, object]] = []
     import threading
     from huahua_assistant.run_recorder import AutomaticRunRecorder
-    _RECORDER.reset_mock()
     stub = SimpleNamespace(
         _recording_lock=threading.RLock(),
+        _recording_boundary_received_at=0.0,
         run_recorder=AutomaticRunRecorder(path=None),
         game_log_watcher=watcher,
         auto_follow_pump=pump,
@@ -156,7 +156,8 @@ class ConsumeEventTests(unittest.TestCase):
         stub.game_log_watcher = _FakeWatcher([_event("into"), event])
         HuahuaApp._consume_game_log_events(stub)
         self.assertEqual(received, [event, event])
-        self.assertEqual(cleared, [(None, None)])
+        self.assertIsNotNone(stub.run_recorder.session_id)
+        self.assertEqual(cleared, [(None, None), (stub.run_recorder.session_id, None)])
 
     def test_capture_event_switches_to_burst_and_schedules_a_wake(self) -> None:
         watcher = _FakeWatcher([_event("pigment")])
@@ -251,6 +252,7 @@ class ConsumeEventTests(unittest.TestCase):
 
         watcher = _FakeWatcher([_event("pigment"), _event("into")])
         stub = _app(watcher=watcher, pump=_FakePump())
+        _RECORDER.reset_mock()
 
         HuahuaApp._consume_game_log_events(stub)
 

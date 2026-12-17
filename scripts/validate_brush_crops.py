@@ -34,7 +34,7 @@ def main():
                 board, cards, confirm = found
                 row['confirm'] = confirm is not None
                 for rect in cards:
-                    result, attempts = read_card(frame[rect.y:rect.bottom, rect.x:rect.right])
+                    result, attempts = read_card(frame[rect.y:rect.bottom, rect.x:rect.right], retry_scale=True)
                     row['cards'].append({'attempts': attempts, **result})
             predicted = [r['name'] if case['stage'] == 'direction' else r['canonical_affix_id'] for r in row['cards']]
             row['correct_slots'] = sum(a == b and a is not None for a, b in zip(predicted, expected))

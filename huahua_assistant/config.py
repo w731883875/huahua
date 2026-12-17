@@ -10,7 +10,7 @@ CONFIG_PATH = Path("runtime/strategy_config.json")
 
 DEFAULT_STRATEGY_CONFIG: dict[str, Any] = {
     "brush_recording": {
-        "mode": "validation",
+        "mode": "auto",
         "max_image_mb": 128,
     },
     "quality": {

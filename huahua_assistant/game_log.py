@@ -36,7 +36,8 @@ import re
 import threading
 import time
 from ctypes import wintypes
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from typing import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -111,6 +112,7 @@ class GameLogEvent:
     """动画所在控件，如 ``S8SnowField``。音频事件为空串。"""
     object_id: int = 0
     """控件对象序号。同一次落笔升级 N 个地块就是 N 条同 ``kind``、不同 ``object_id`` 的事件。"""
+    recording_routed: bool = field(default=False, compare=False, repr=False)
 
     @property
     def captures(self) -> bool:
@@ -281,7 +283,10 @@ class GameLogWatcher:
     文件被截短（游戏重启会轮转日志）时从头重读。
     """
 
-    def __init__(self, path: Path, poll_interval: float = POLL_INTERVAL) -> None:
+    def __init__(self, path: Path, poll_interval: float = POLL_INTERVAL, *,
+                 recording_sink: Callable[[list[GameLogEvent]], None] | None = None) -> None:
+        self._recording_sink = recording_sink
+        self._recording_fallback = False
         self.path = Path(path)
         self.poll_interval = max(0.01, float(poll_interval))
         self._lock = threading.Lock()
@@ -446,6 +451,20 @@ class GameLogWatcher:
 
         if not events and scale is None:
             return
+        # Tk can be busy rendering for longer than an entire offer. Deliver
+        # recording signals before the UI queue, and never hold its lock here.
+        if self._recording_sink is not None and not self._recording_fallback:
+            for index, event in enumerate(events):
+                if event.kind not in {"into", "finish", "brush", "brush_click"}:
+                    continue
+                try:
+                    self._recording_sink([event])
+                except Exception as exc:
+                    self.last_error = f"recording_sink:{type(exc).__name__}"
+                    # Keep subsequent batches on the same FIFO until Tk catches up.
+                    self._recording_fallback = True
+                    break
+                events[index] = replace(event, recording_routed=True)
         with self._lock:
             if events:
                 self._events.extend(events)
@@ -453,6 +472,11 @@ class GameLogWatcher:
                 self.last_event_at = time.monotonic()
             if scale is not None:
                 self._ui_scale = scale
+
+    def recording_caught_up(self):
+        with self._lock:
+            if not self._events:
+                self._recording_fallback = False
 
 
 def summarize(events: list[GameLogEvent]) -> str:
